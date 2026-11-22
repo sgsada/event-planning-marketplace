@@ -1,0 +1,25 @@
+
+import { z } from 'zod';
+
+export const createEventSchema = z.object({
+  birthdayPersonName: z.string().trim().max(100).optional(),
+  age: z.number().int().min(0).max(120).optional(),
+  eventDate: z.coerce.date().optional(),
+  eventTime: z.string().trim().optional(),
+  venueAddress: z.string().trim().max(500).optional(),
+  guestCount: z.number().int().min(1).optional(),
+  theme: z.string().trim().max(100).optional(),
+  budget: z.number().min(0).optional(),
+  venueType: z
+    .enum(['indoor', 'outdoor', 'not-decided'])
+    .optional(),
+  additionalRequirements: z.string().trim().max(2000).optional(),
+  status: z
+    .enum(['draft', 'planning'])
+    .optional(),
+});
+
+export const updateEventSchema = createEventSchema.partial();
+
+export type CreateEventInput = z.infer<typeof createEventSchema>;
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
