@@ -4,7 +4,6 @@ import type { Request, Response, NextFunction } from 'express';
 import AppError from '../utils/app-error.js';
 import { verifyAccessToken } from '../utils/jwt.js';
 
-// Extend Express Request with authenticated user information
 declare global {
   namespace Express {
     interface Request {
@@ -22,7 +21,15 @@ const authMiddleware = (
   next: NextFunction,
 ): void => {
   try {
-    const token = req.cookies?.accessToken;
+    // Prefer the HTTP-only cookie used by the frontend.
+    // Fall back to the Bearer token used by API clients.
+    const authHeader = req.headers.authorization;
+
+    const bearerToken = authHeader?.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+    const token = req.cookies?.accessToken || bearerToken;
 
     if (!token) {
       throw new AppError('Authentication required. Please log in.', 401);
