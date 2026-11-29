@@ -2,15 +2,13 @@
 import { z } from 'zod';
 
 export const createEnquirySchema = z.object({
-  eventId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid event ID'),
+  eventId: z
+    .string()
+    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid event ID'),
 
-  serviceType: z.enum([
-    'decoration',
-    'catering',
-    'photography',
-    'entertainment',
-    'complete-planning',
-  ]),
+  organizerServiceId: z
+    .string()
+    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid organizer service ID'),
 
   message: z
     .string()

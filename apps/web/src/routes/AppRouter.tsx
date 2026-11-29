@@ -6,12 +6,27 @@ import NotFoundPage from '../pages/NotFoundPage';
 import MainLayout from '../layouts/MainLayout';
 import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
+
 import CustomerLayout from '../layouts/CustomerLayout';
 import CustomerDashboardPage from '../pages/customer/CustomerDashboardPage';
-import ProtectedRoute from './ProtectedRoute';
 import CustomerEventsPage from '../pages/customer/CustomerEventsPage';
 import CustomerThemesPage from '../pages/customer/CustomerThemesPage';
 import CustomerEnquiriesPage from '../pages/customer/CustomerEnquiriesPage';
+import CustomerServicesPage from '../pages/customer/CustomerServicesPage';
+import CustomerQuotationsPage from '../pages/customer/CustomerQuotationsPage';
+import CustomerBookingsPage from '../pages/customer/CustomerBookingsPage';
+
+import OrganizerLayout from '../layouts/OrganizerLayout';
+import OrganizerDashboardPage from '../pages/organizer/OrganizerDashboardPage';
+import OrganizerProfilePage from '../pages/organizer/OrganizerProfilePage';
+import OrganizerServicesPage from '../pages/organizer/OrganizerServicesPage';
+import OrganizerEnquiriesPage from '../pages/organizer/OrganizerEnquiriesPage';
+import OrganizerQuotationsPage from '../pages/organizer/OrganizerQuotationsPage';
+
+import ProtectedRoute from './ProtectedRoute';
+import OrganizerGalleryPage from '../pages/organizer/OrganizerGalleryPage';
+import CustomerThemeGalleryPage from '../pages/customer/CustomerThemeGalleryPage';
+import OrganizerAvailableEventsPage from '../pages/organizer/OrganizerAvailableEventsPage';
 
 function AppRouter() {
   return (
@@ -23,12 +38,74 @@ function AppRouter() {
           <Route path="/register" element={<RegisterPage />} />
         </Route>
 
-        <Route element={<ProtectedRoute />}>
+        {/* Customer routes */}
+        <Route element={<ProtectedRoute allowedRole="customer" />}>
           <Route element={<CustomerLayout />}>
-            <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
-            <Route path="/customer/events" element={<CustomerEventsPage />} />
-            <Route path="/customer/themes" element={<CustomerThemesPage />} />
-            <Route path="/customer/enquiries" element={<CustomerEnquiriesPage />}
+            <Route
+              path="/customer/dashboard"
+              element={<CustomerDashboardPage />}
+            />
+            <Route
+              path="/customer/events"
+              element={<CustomerEventsPage />}
+            />
+            <Route
+              path="/customer/themes"
+              element={<CustomerThemesPage />}
+            />
+            <Route
+              path="/customer/themes/:theme"
+              element={<CustomerThemeGalleryPage />}
+/>
+            <Route
+              path="/customer/services"
+              element={<CustomerServicesPage />}
+            />
+            <Route
+              path="/customer/enquiries"
+              element={<CustomerEnquiriesPage />}
+            />
+            <Route
+              path="/customer/quotations"
+              element={<CustomerQuotationsPage />}
+            />
+            <Route
+              path="/customer/bookings"
+              element={<CustomerBookingsPage />}
+            />
+          </Route>
+        </Route>
+
+        {/* Organizer routes */}
+        <Route element={<ProtectedRoute allowedRole="organizer" />}>
+          <Route element={<OrganizerLayout />}>
+            <Route
+              path="/organizer/dashboard"
+              element={<OrganizerDashboardPage />}
+            />
+            <Route
+              path="/organizer/profile"
+              element={<OrganizerProfilePage />}
+            />
+            <Route
+              path="/organizer/services"
+              element={<OrganizerServicesPage />}
+            />
+            <Route
+              path="/organizer/available-events"
+              element={<OrganizerAvailableEventsPage />}
+            />
+            <Route
+              path="/organizer/gallery"
+              element={<OrganizerGalleryPage />}
+            />
+            <Route
+              path="/organizer/enquiries"
+              element={<OrganizerEnquiriesPage />}
+            />
+            <Route
+              path="/organizer/quotations"
+              element={<OrganizerQuotationsPage />}
             />
           </Route>
         </Route>

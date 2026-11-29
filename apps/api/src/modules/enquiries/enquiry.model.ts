@@ -19,6 +19,7 @@ export interface IEnquiry extends Document {
   customerId: mongoose.Types.ObjectId;
   eventId: mongoose.Types.ObjectId;
   organizerId?: mongoose.Types.ObjectId;
+  organizerServiceId?: mongoose.Types.ObjectId;
   serviceType: EnquiryServiceType;
   message: string;
   status: EnquiryStatus;
@@ -46,6 +47,12 @@ const enquirySchema = new Schema<IEnquiry>(
     organizerId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
+      index: true,
+    },
+
+    organizerServiceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerService',
       index: true,
     },
 

@@ -4,6 +4,7 @@ import {
   Card,
   CardContent,
   Typography,
+  Button,
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 
@@ -53,6 +54,12 @@ const themes = [
 function CustomerThemesPage() {
   const navigate = useNavigate();
 
+  const handleViewPhotos = (themeName: string) => {
+    navigate(
+      `/customer/themes/${encodeURIComponent(themeName)}`
+    );
+  };
+
   return (
     <Box>
       <Typography
@@ -83,14 +90,9 @@ function CustomerThemesPage() {
         {themes.map((theme) => (
           <Card
             key={theme.name}
-            onClick={() =>
-              navigate(
-                `/customer/themes/${encodeURIComponent(theme.name)}`
-              )
-            }
             sx={{
               borderRadius: 3,
-              cursor: 'pointer',
+              overflow: 'hidden',
               transition: '0.2s',
               '&:hover': {
                 transform: 'translateY(-4px)',
@@ -124,12 +126,14 @@ function CustomerThemesPage() {
                 {theme.description}
               </Typography>
 
-              <Typography
-                color="primary"
-                sx={{ mt: 2, fontWeight: 600 }}
+              <Button
+                fullWidth
+                variant="contained"
+                sx={{ mt: 2 }}
+                onClick={() => handleViewPhotos(theme.name)}
               >
-                View Photos →
-              </Typography>
+                View Photos
+              </Button>
             </CardContent>
           </Card>
         ))}

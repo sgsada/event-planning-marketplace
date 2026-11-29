@@ -17,6 +17,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+
 import {
   Add,
   Cake,
@@ -27,11 +28,13 @@ import {
   LocationOn,
   Palette,
 } from '@mui/icons-material';
+
 import {
   createEvent,
   deleteEvent,
   getMyEvents,
   updateEvent,
+  publishEvent,
   type BirthdayEvent,
   type CreateEventPayload,
 } from '../../services/event.service';
@@ -99,22 +102,32 @@ function CustomerEventsPage() {
   const [events, setEvents] = useState<BirthdayEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
   const [openForm, setOpenForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
   const [formData, setFormData] =
     useState<CreateEventPayload>(initialForm);
+
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
+  const [publishingEventId, setPublishingEventId] = useState<string | null>(
+    null,
+  );
+
   const [customThemeName, setCustomThemeName] = useState('');
 
   const fetchEvents = async () => {
     try {
       setError('');
+
       const data = await getMyEvents();
+
       setEvents(data);
     } catch (err) {
       console.error('Failed to fetch birthday events:', err);
+
       setError('Unable to load your birthday events. Please try again.');
     } finally {
       setLoading(false);
@@ -158,6 +171,7 @@ function CustomerEventsPage() {
 
   const handleOpenEdit = (event: BirthdayEvent) => {
     const savedTheme = event.theme || '';
+
     const isStandardTheme = themeOptions.some(
       (theme) => theme.name === savedTheme,
     );
@@ -239,9 +253,11 @@ function CustomerEventsPage() {
       setEditingEventId(null);
       setFormData(initialForm);
       setCustomThemeName('');
+
       await fetchEvents();
     } catch (err) {
       console.error('Failed to save birthday event:', err);
+
       setFormError(
         'Unable to save the event. Please check your details and try again.',
       );
@@ -268,9 +284,35 @@ function CustomerEventsPage() {
       );
     } catch (err) {
       console.error('Failed to delete birthday event:', err);
+
       setError('Unable to delete this event. Please try again.');
     } finally {
       setDeletingEventId(null);
+    }
+  };
+
+  const handlePublishEvent = async (eventId: string) => {
+    const confirmed = window.confirm(
+      'Publish this event? Organisers will be able to view it and submit quotations.',
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setPublishingEventId(eventId);
+      setError('');
+
+      await publishEvent(eventId);
+
+      await fetchEvents();
+    } catch (err) {
+      console.error('Failed to publish birthday event:', err);
+
+      setError(
+        'Unable to publish this event. Please complete all required event details and try again.',
+      );
+    } finally {
+      setPublishingEventId(null);
     }
   };
 
@@ -286,6 +328,7 @@ function CustomerEventsPage() {
 
   const formatBudget = (budget?: number) => {
     if (budget === undefined) return 'Not decided';
+
     return `₹${budget.toLocaleString('en-IN')}`;
   };
 
@@ -295,12 +338,16 @@ function CustomerEventsPage() {
     switch (status) {
       case 'planning':
         return 'primary';
+
       case 'confirmed':
         return 'success';
+
       case 'completed':
         return 'default';
+
       case 'cancelled':
         return 'error';
+
       default:
         return 'warning';
     }
@@ -308,11 +355,13 @@ function CustomerEventsPage() {
 
   return (
     <Box>
+      {/* Page Header */}
       <Box className="flex flex-wrap justify-between items-center gap-4 mb-6">
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700 }}>
             My Birthday Events
           </Typography>
+
           <Typography color="text.secondary" className="mt-2">
             View and manage all your birthday celebrations.
           </Typography>
@@ -327,18 +376,21 @@ function CustomerEventsPage() {
         </Button>
       </Box>
 
+      {/* Loading */}
       {loading && (
         <Box className="flex justify-center py-12">
           <CircularProgress />
         </Box>
       )}
 
+      {/* Error */}
       {!loading && error && (
         <Alert severity="error" className="mb-4">
           {error}
         </Alert>
       )}
 
+      {/* Empty State */}
       {!loading && !error && events.length === 0 && (
         <Card elevation={2}>
           <CardContent className="text-center py-12">
@@ -364,12 +416,14 @@ function CustomerEventsPage() {
         </Card>
       )}
 
+      {/* Event Cards */}
       {!loading && !error && events.length > 0 && (
         <Grid container spacing={3}>
           {events.map((event) => (
             <Grid key={event._id} size={{ xs: 12, md: 6, lg: 4 }}>
               <Card elevation={2} className="h-full">
                 <CardContent>
+                  {/* Event Name and Status */}
                   <Box className="flex justify-between items-start gap-2 mb-4">
                     <Box>
                       <Typography variant="h6" sx={{ fontWeight: 700 }}>
@@ -383,48 +437,74 @@ function CustomerEventsPage() {
                       )}
                     </Box>
 
-                    <Chip
-                      label={event.status}
-                      color={getStatusColor(event.status)}
-                      size="small"
-                    />
+                    <Box className="flex flex-col items-end gap-1">
+                      <Chip
+                        label={event.status}
+                        color={getStatusColor(event.status)}
+                        size="small"
+                      />
+
+                      <Chip
+                        label={
+                          event.visibility === 'public'
+                            ? 'Published'
+                            : 'Private'
+                        }
+                        color={
+                          event.visibility === 'public'
+                            ? 'success'
+                            : 'default'
+                        }
+                        variant="outlined"
+                        size="small"
+                      />
+                    </Box>
                   </Box>
 
+                  {/* Event Date */}
                   <Box className="flex items-center gap-2 mb-3">
                     <CalendarMonth color="action" />
+
                     <Typography variant="body2">
                       {formatDate(event.eventDate)}
                       {event.eventTime && ` · ${event.eventTime}`}
                     </Typography>
                   </Box>
 
+                  {/* Theme */}
                   {event.theme && (
                     <Box className="flex items-center gap-2 mb-3">
                       <Palette color="action" />
+
                       <Typography variant="body2">
                         Theme: {event.theme}
                       </Typography>
                     </Box>
                   )}
 
+                  {/* Guest Count */}
                   {event.guestCount !== undefined && (
                     <Box className="flex items-center gap-2 mb-3">
                       <Groups color="action" />
+
                       <Typography variant="body2">
                         {event.guestCount} guests
                       </Typography>
                     </Box>
                   )}
 
+                  {/* Venue */}
                   {event.venueAddress && (
                     <Box className="flex items-center gap-2 mb-3">
                       <LocationOn color="action" />
+
                       <Typography variant="body2">
                         {event.venueAddress}
                       </Typography>
                     </Box>
                   )}
 
+                  {/* Budget */}
                   <Box className="mt-4 pt-3 border-t border-slate-200">
                     <Typography color="text.secondary" variant="body2">
                       Estimated Budget
@@ -435,9 +515,11 @@ function CustomerEventsPage() {
                     </Typography>
                   </Box>
 
+                  {/* Event Actions */}
                   {(event.status === 'draft' ||
                     event.status === 'planning') && (
-                    <Box className="flex gap-2 mt-4">
+                    <Box className="flex flex-wrap gap-2 mt-4">
+                      {/* Edit */}
                       <Button
                         size="small"
                         variant="outlined"
@@ -447,6 +529,7 @@ function CustomerEventsPage() {
                         Edit
                       </Button>
 
+                      {/* Delete Draft */}
                       {event.status === 'draft' && (
                         <Button
                           size="small"
@@ -461,6 +544,21 @@ function CustomerEventsPage() {
                             : 'Delete'}
                         </Button>
                       )}
+
+                      {/* Publish Private Event */}
+                      {event.visibility !== 'public' && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          color="success"
+                          disabled={publishingEventId === event._id}
+                          onClick={() => handlePublishEvent(event._id)}
+                        >
+                          {publishingEventId === event._id
+                            ? 'Publishing...'
+                            : 'Publish Event'}
+                        </Button>
+                      )}
                     </Box>
                   )}
                 </CardContent>
@@ -470,6 +568,7 @@ function CustomerEventsPage() {
         </Grid>
       )}
 
+      {/* Create / Edit Event Dialog */}
       <Dialog
         open={openForm}
         onClose={handleCloseForm}
@@ -482,8 +581,13 @@ function CustomerEventsPage() {
 
         <DialogContent>
           <Box className="flex flex-col gap-4 pt-2">
-            {formError && <Alert severity="error">{formError}</Alert>}
+            {formError && (
+              <Alert severity="error">
+                {formError}
+              </Alert>
+            )}
 
+            {/* Birthday Person's Name */}
             <TextField
               label="Birthday Person's Name"
               fullWidth
@@ -494,33 +598,47 @@ function CustomerEventsPage() {
               }
             />
 
+            {/* Age */}
             <TextField
               label="Age"
               type="number"
               fullWidth
               value={formData.age ?? ''}
               onChange={(e) => handleFieldChange('age', e.target.value)}
-              slotProps={{ htmlInput: { min: 0, max: 120 } }}
+              slotProps={{
+                htmlInput: { min: 0, max: 120 },
+              }}
             />
 
+            {/* Event Date */}
             <TextField
               label="Event Date"
               type="date"
               fullWidth
               value={formData.eventDate || ''}
-              onChange={(e) => handleFieldChange('eventDate', e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(e) =>
+                handleFieldChange('eventDate', e.target.value)
+              }
+              slotProps={{
+                inputLabel: { shrink: true },
+              }}
             />
 
+            {/* Event Time */}
             <TextField
               label="Event Time"
               type="time"
               fullWidth
               value={formData.eventTime || ''}
-              onChange={(e) => handleFieldChange('eventTime', e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
+              onChange={(e) =>
+                handleFieldChange('eventTime', e.target.value)
+              }
+              slotProps={{
+                inputLabel: { shrink: true },
+              }}
             />
 
+            {/* Venue Address */}
             <TextField
               label="Venue Address"
               fullWidth
@@ -532,29 +650,41 @@ function CustomerEventsPage() {
               }
             />
 
+            {/* Venue Type */}
             <TextField
               label="Venue Type"
               select
               fullWidth
               value={formData.venueType || 'not-decided'}
-              onChange={(e) => handleFieldChange('venueType', e.target.value)}
+              onChange={(e) =>
+                handleFieldChange('venueType', e.target.value)
+              }
             >
               <MenuItem value="not-decided">Not decided</MenuItem>
               <MenuItem value="indoor">Indoor</MenuItem>
               <MenuItem value="outdoor">Outdoor</MenuItem>
             </TextField>
 
+            {/* Guest Count */}
             <TextField
               label="Number of Guests"
               type="number"
               fullWidth
               value={formData.guestCount ?? ''}
-              onChange={(e) => handleFieldChange('guestCount', e.target.value)}
-              slotProps={{ htmlInput: { min: 1 } }}
+              onChange={(e) =>
+                handleFieldChange('guestCount', e.target.value)
+              }
+              slotProps={{
+                htmlInput: { min: 1 },
+              }}
             />
 
+            {/* Birthday Theme */}
             <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
+              <Typography
+                variant="subtitle1"
+                sx={{ fontWeight: 700, mb: 1 }}
+              >
                 Choose a Birthday Theme
               </Typography>
 
@@ -637,6 +767,7 @@ function CustomerEventsPage() {
                 })}
               </Grid>
 
+              {/* Custom Theme Input */}
               {formData.theme === 'Custom Theme' && (
                 <TextField
                   label="Enter Your Custom Theme"
@@ -650,15 +781,21 @@ function CustomerEventsPage() {
               )}
             </Box>
 
+            {/* Budget */}
             <TextField
               label="Estimated Budget (₹)"
               type="number"
               fullWidth
               value={formData.budget ?? ''}
-              onChange={(e) => handleFieldChange('budget', e.target.value)}
-              slotProps={{ htmlInput: { min: 0 } }}
+              onChange={(e) =>
+                handleFieldChange('budget', e.target.value)
+              }
+              slotProps={{
+                htmlInput: { min: 0 },
+              }}
             />
 
+            {/* Additional Requirements */}
             <TextField
               label="Additional Requirements"
               fullWidth
@@ -673,8 +810,12 @@ function CustomerEventsPage() {
           </Box>
         </DialogContent>
 
+        {/* Dialog Actions */}
         <DialogActions className="px-6 pb-4">
-          <Button onClick={handleCloseForm} disabled={saving}>
+          <Button
+            onClick={handleCloseForm}
+            disabled={saving}
+          >
             Cancel
           </Button>
 

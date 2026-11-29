@@ -15,6 +15,8 @@ export interface BirthdayEvent {
   venueType: 'indoor' | 'outdoor' | 'not-decided';
   additionalRequirements?: string;
   status: 'draft' | 'planning' | 'confirmed' | 'completed' | 'cancelled';
+  visibility: 'private' | 'public';
+  quotationDeadline?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,4 +71,13 @@ export const updateEvent = async (
 
 export const deleteEvent = async (eventId: string): Promise<void> => {
   await api.delete(`/events/${eventId}`);
+};
+
+export const publishEvent = async (
+  eventId: string,
+): Promise<EventResponse> => {
+  const response = await api.patch<EventResponse>(
+    `/events/${eventId}/publish`,
+  );
+  return response.data;
 };
