@@ -50,7 +50,7 @@ const birthdayThemes = [
   { value: 'superhero', label: 'Superhero' },
   { value: 'space adventure', label: 'Space Adventure' },
   { value: 'princess', label: 'Princess' },
-  { value: 'jungle', label: 'Jungle Safari' },
+  { value: 'jungle safari', label: 'Jungle Safari' },
   { value: 'unicorn', label: 'Unicorn' },
   { value: 'dinosaur', label: 'Dinosaur' },
   { value: 'cars & racing', label: 'Cars & Racing' },

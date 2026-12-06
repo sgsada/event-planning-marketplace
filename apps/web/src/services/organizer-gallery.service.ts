@@ -63,6 +63,30 @@ interface SingleGalleryResponse {
   };
 }
 
+export interface CustomerShortlistItem {
+  _id: string;
+  customerId: string;
+  galleryItemId: OrganizerGalleryItem | string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ShortlistResponse {
+  success?: boolean;
+  message?: string;
+  data?: {
+    shortlist: CustomerShortlistItem[];
+  };
+}
+
+interface SingleShortlistResponse {
+  success?: boolean;
+  message?: string;
+  data?: {
+    shortlistItem: CustomerShortlistItem;
+  };
+}
+
 // Get logged-in organizer's gallery
 export const getOrganizerGallery = async (): Promise<
   OrganizerGalleryItem[]
@@ -72,12 +96,12 @@ export const getOrganizerGallery = async (): Promise<
   return response.data.data?.gallery ?? [];
 };
 
-// Get public gallery by birthday theme (all organizers)
+// Get public gallery by birthday theme
 export const getPublicGalleryByTheme = async (
-  theme: string
+  theme: string,
 ): Promise<OrganizerGalleryItem[]> => {
   const response = await api.get<GalleryResponse>(
-    `/organizers/gallery/theme/${encodeURIComponent(theme)}`
+    `/organizers/gallery/theme/${encodeURIComponent(theme)}`,
   );
 
   return response.data.data?.gallery ?? [];
@@ -85,7 +109,7 @@ export const getPublicGalleryByTheme = async (
 
 // Upload gallery image/video
 export const uploadOrganizerGalleryItem = async (
-  input: CreateGalleryInput
+  input: CreateGalleryInput,
 ): Promise<OrganizerGalleryItem> => {
   const formData = new FormData();
 
@@ -102,7 +126,7 @@ export const uploadOrganizerGalleryItem = async (
       headers: {
         'Content-Type': 'multipart/form-data',
       },
-    }
+    },
   );
 
   const galleryItem = response.data.data?.galleryItem;
@@ -117,11 +141,11 @@ export const uploadOrganizerGalleryItem = async (
 // Update gallery item
 export const updateOrganizerGalleryItem = async (
   galleryId: string,
-  input: UpdateGalleryInput
+  input: UpdateGalleryInput,
 ): Promise<OrganizerGalleryItem> => {
   const response = await api.patch<SingleGalleryResponse>(
     `/organizers/gallery/${galleryId}`,
-    input
+    input,
   );
 
   const galleryItem = response.data.data?.galleryItem;
@@ -135,7 +159,44 @@ export const updateOrganizerGalleryItem = async (
 
 // Delete gallery item
 export const deleteOrganizerGalleryItem = async (
-  galleryId: string
+  galleryId: string,
 ): Promise<void> => {
   await api.delete(`/organizers/gallery/${galleryId}`);
+};
+
+// Get customer's saved shortlist
+export const getMyShortlist = async (): Promise<
+  CustomerShortlistItem[]
+> => {
+  const response = await api.get<ShortlistResponse>(
+    '/organizers/gallery/shortlist',
+  );
+
+  return response.data.data?.shortlist ?? [];
+};
+
+// Add image to customer's shortlist
+export const addToShortlist = async (
+  galleryItemId: string,
+): Promise<CustomerShortlistItem> => {
+  const response = await api.post<SingleShortlistResponse>(
+    `/organizers/gallery/shortlist/${galleryItemId}`,
+  );
+
+  const shortlistItem = response.data.data?.shortlistItem;
+
+  if (!shortlistItem) {
+    throw new Error(response.data.message || 'Unable to shortlist photo');
+  }
+
+  return shortlistItem;
+};
+
+// Remove image from customer's shortlist
+export const removeFromShortlist = async (
+  galleryItemId: string,
+): Promise<void> => {
+  await api.delete(
+    `/organizers/gallery/shortlist/${galleryItemId}`,
+  );
 };

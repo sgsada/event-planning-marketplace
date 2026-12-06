@@ -4,18 +4,26 @@ import api from './api';
 export interface BirthdayEvent {
   _id: string;
   customerId: string;
+
   birthdayPersonName?: string;
   age?: number;
   eventDate?: string;
   eventTime?: string;
   venueAddress?: string;
   guestCount?: number;
+
   theme?: string;
+  themeImageId?: string | null;
+  themeImageUrl?: string | null;
+
   budget?: number;
+
   venueType: 'indoor' | 'outdoor' | 'not-decided';
   additionalRequirements?: string;
+
   status: 'draft' | 'planning' | 'confirmed' | 'completed' | 'cancelled';
   visibility: 'private' | 'public';
+
   quotationDeadline?: string;
   createdAt: string;
   updatedAt: string;
@@ -28,8 +36,12 @@ export interface CreateEventPayload {
   eventTime?: string;
   venueAddress?: string;
   guestCount?: number;
+
   theme?: string;
+  themeImageId?: string;
+
   budget?: number;
+
   venueType?: 'indoor' | 'outdoor' | 'not-decided';
   additionalRequirements?: string;
   status?: 'draft' | 'planning';
@@ -52,7 +64,7 @@ export const getMyEvents = async (): Promise<BirthdayEvent[]> => {
 };
 
 export const createEvent = async (
-  payload: CreateEventPayload,
+  payload: CreateEventPayload
 ): Promise<EventResponse> => {
   const response = await api.post<EventResponse>('/events', payload);
   return response.data;
@@ -60,12 +72,13 @@ export const createEvent = async (
 
 export const updateEvent = async (
   eventId: string,
-  payload: Partial<CreateEventPayload>,
+  payload: Partial<CreateEventPayload>
 ): Promise<EventResponse> => {
   const response = await api.patch<EventResponse>(
     `/events/${eventId}`,
-    payload,
+    payload
   );
+
   return response.data;
 };
 
@@ -74,10 +87,11 @@ export const deleteEvent = async (eventId: string): Promise<void> => {
 };
 
 export const publishEvent = async (
-  eventId: string,
+  eventId: string
 ): Promise<EventResponse> => {
   const response = await api.patch<EventResponse>(
-    `/events/${eventId}/publish`,
+    `/events/${eventId}/publish`
   );
+
   return response.data;
 };

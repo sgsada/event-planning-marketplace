@@ -9,14 +9,43 @@ export type BookingStatus =
   | 'cancelled'
   | 'payment-failed';
 
+export interface BookingCustomer {
+  _id: string;
+  fullName: string;
+  email: string;
+  mobile?: string;
+}
+
+export interface BookingEvent {
+  _id: string;
+  birthdayPersonName?: string;
+  age?: number;
+  eventDate?: string;
+  theme?: string;
+  guestCount?: number;
+  venueAddress?: string;
+}
+
+export interface BookingOrganizerService {
+  _id: string;
+  serviceName: string;
+  category: string;
+}
+
+export interface BookingQuotation {
+  _id: string;
+  status: string;
+  totalAmount?: number;
+}
+
 export interface CustomerBooking {
   _id: string;
-  quotationId: string;
-  enquiryId: string;
-  customerId: string;
-  organizerId: string;
-  eventId: string;
-  organizerServiceId: string;
+  quotationId: BookingQuotation | string;
+  enquiryId?: string;
+  customerId: BookingCustomer | string;
+  organizerId: BookingCustomer | string;
+  eventId: BookingEvent | string;
+  organizerServiceId: BookingOrganizerService | string;
   amount: number;
   currency: string;
   status: BookingStatus;
@@ -37,7 +66,9 @@ interface BookingsResponse {
 interface BookingResponse {
   success: boolean;
   message: string;
-  data: CustomerBooking;
+  data: {
+    booking: CustomerBooking;
+  };
 }
 
 export const createBooking = async (
@@ -48,15 +79,15 @@ export const createBooking = async (
     { quotationId },
   );
 
-  return response.data.data;
+  return response.data.data.booking;
 };
 
 export const getMyCustomerBookings = async (): Promise<CustomerBooking[]> => {
   const response = await api.get<BookingsResponse>('/bookings/customer');
-  return response.data.data.bookings;
+  return response.data.data.bookings || [];
 };
 
 export const getMyOrganizerBookings = async (): Promise<OrganizerBooking[]> => {
   const response = await api.get<BookingsResponse>('/bookings/organizer');
-  return response.data.data.bookings;
+  return response.data.data.bookings || [];
 };

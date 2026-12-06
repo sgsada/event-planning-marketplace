@@ -16,6 +16,11 @@ export const createEventSchema = z.object({
 
   theme: z.string().trim().max(100).optional(),
 
+  themeImageId: z
+    .string()
+    .regex(/^[0-9a-fA-F]{24}$/, 'Invalid gallery image ID')
+    .optional(),
+
   budget: z.number().min(0).optional(),
 
   venueType: z

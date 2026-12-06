@@ -21,6 +21,7 @@ import {
   Typography,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import DeleteIcon from '@mui/icons-material/Delete';
 
 import {
   createOrganizerService,
@@ -33,36 +34,51 @@ import {
   type PricingType,
 } from '../../services/organizer-service.service';
 
-const initialForm: OrganizerServicePayload = {
+interface ServiceItem {
+  itemName: string;
+  quantity: number;
+  price: number;
+  total: number;
+}
+
+const createEmptyItem = (): ServiceItem => ({
+  itemName: '',
+  quantity: 1,
+  price: 0,
+  total: 0,
+});
+
+const createInitialForm = (): OrganizerServicePayload => ({
   serviceName: '',
   category: 'decoration',
   description: '',
-  pricingType: 'custom-quote',
+  pricingType: 'fixed',
+  items: [createEmptyItem()],
+  totalPrice: 0,
   isActive: true,
-};
+});
+
+const formatCurrency = (amount: number) =>
+  `₹${amount.toLocaleString('en-IN')}`;
 
 function OrganizerServicesPage() {
   const [services, setServices] = useState<OrganizerService[]>([]);
-
   const [formData, setFormData] =
-    useState<OrganizerServicePayload>(initialForm);
+    useState<OrganizerServicePayload>(createInitialForm());
 
-  const [editingServiceId, setEditingServiceId] = useState<string | null>(
-    null,
-  );
-
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Load organizer services
+  const calculateTotal = (items: ServiceItem[]) =>
+    items.reduce((sum, item) => sum + item.quantity * item.price, 0);
+
   const loadServices = async () => {
     try {
       setLoading(true);
-
       const data = await getMyOrganizerServices();
       setServices(data);
     } catch {
@@ -76,9 +92,27 @@ function OrganizerServicesPage() {
     void loadServices();
   }, []);
 
-  // Handle form changes
-  const handleChange = (
-    field: keyof OrganizerServicePayload,
+  const resetForm = () => {
+    setFormData(createInitialForm());
+    setEditingServiceId(null);
+  };
+
+  const handleOpenAddModal = () => {
+    resetForm();
+    setError('');
+    setSuccess('');
+    setModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    if (saving) return;
+    setModalOpen(false);
+    resetForm();
+    setError('');
+  };
+
+  const handleBasicChange = (
+    field: 'serviceName' | 'category' | 'description',
     value: string,
   ) => {
     setFormData((previous) => ({
@@ -87,84 +121,151 @@ function OrganizerServicesPage() {
     }));
   };
 
-  // Reset form
-  const resetForm = () => {
-    setFormData(initialForm);
-    setEditingServiceId(null);
+  const handleItemChange = (
+    index: number,
+    field: 'itemName' | 'quantity' | 'price',
+    value: string,
+  ) => {
+    setFormData((previous) => {
+      const items = [...previous.items];
+      const existingItem = items[index];
+
+      if (!existingItem) return previous;
+
+      const item = { ...existingItem };
+
+      if (field === 'itemName') {
+        item.itemName = value;
+      } else if (field === 'quantity') {
+        item.quantity = value === '' ? 0 : Number(value);
+      } else {
+        item.price = value === '' ? 0 : Number(value);
+      }
+
+      item.total = item.quantity * item.price;
+      items[index] = item;
+
+      return {
+        ...previous,
+        items,
+        totalPrice: calculateTotal(items),
+      };
+    });
   };
 
-  // Open add service modal
-  const handleOpenAddModal = () => {
-    resetForm();
-    setError('');
-    setSuccess('');
-    setModalOpen(true);
+  const handleAddItem = () => {
+    setFormData((previous) => ({
+      ...previous,
+      items: [...previous.items, createEmptyItem()],
+    }));
   };
 
-  // Close modal
-  const handleCloseModal = () => {
-    if (saving) return;
+  const handleRemoveItem = (index: number) => {
+    setFormData((previous) => {
+      const items = previous.items.filter(
+        (_, itemIndex) => itemIndex !== index,
+      );
 
-    setModalOpen(false);
-    resetForm();
-    setError('');
+      return {
+        ...previous,
+        items,
+        totalPrice: calculateTotal(items),
+      };
+    });
   };
 
-  // Open edit service modal
   const handleEdit = (service: OrganizerService) => {
-    setError('');
-    setSuccess('');
-
-    setEditingServiceId(service._id);
+    const items: ServiceItem[] = service.items?.length
+      ? service.items.map((item) => ({
+          itemName: item.itemName,
+          quantity: item.quantity,
+          price: item.price,
+          total: item.quantity * item.price,
+        }))
+      : [createEmptyItem()];
 
     setFormData({
       serviceName: service.serviceName,
       category: service.category,
       description: service.description,
       pricingType: service.pricingType,
+      items,
+      totalPrice: calculateTotal(items),
       price: service.price,
       images: service.images || [],
       isActive: service.isActive,
     });
 
+    setEditingServiceId(service._id);
+    setError('');
+    setSuccess('');
     setModalOpen(true);
   };
 
-  // Add or update service
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     setError('');
     setSuccess('');
 
-    if (
-      formData.pricingType !== 'custom-quote' &&
-      (
-        formData.price === undefined ||
-        !Number.isFinite(formData.price) ||
-        formData.price < 0
-      )
-    ) {
-      setError('Please enter a valid service price.');
+    if (!formData.serviceName.trim()) {
+      setError('Please enter a service name.');
       return;
+    }
+
+    if (!formData.description.trim()) {
+      setError('Please enter a service description.');
+      return;
+    }
+
+    if (formData.items.length === 0) {
+      setError('Please add at least one item.');
+      return;
+    }
+
+    for (const item of formData.items) {
+      if (!item.itemName.trim()) {
+        setError('Please enter the name of every item.');
+        return;
+      }
+
+      if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+        setError('Each item must have a quantity of at least 1.');
+        return;
+      }
+
+      if (!Number.isFinite(item.price) || item.price < 0) {
+        setError('Please enter a valid price for every item.');
+        return;
+      }
+    }
+
+    const items = formData.items.map((item) => ({
+      itemName: item.itemName.trim(),
+      quantity: item.quantity,
+      price: item.price,
+      total: item.quantity * item.price,
+    }));
+
+    const totalPrice = calculateTotal(items);
+
+    const payload: OrganizerServicePayload = {
+      serviceName: formData.serviceName.trim(),
+      category: formData.category,
+      description: formData.description.trim(),
+      pricingType: formData.pricingType,
+      items,
+      totalPrice,
+      images: formData.images || [],
+      isActive: formData.isActive ?? true,
+    };
+
+    if (formData.pricingType !== 'custom-quote') {
+      payload.price = totalPrice;
     }
 
     setSaving(true);
 
     try {
-      const payload: OrganizerServicePayload = {
-        serviceName: formData.serviceName.trim(),
-        category: formData.category,
-        description: formData.description.trim(),
-        pricingType: formData.pricingType,
-        isActive: formData.isActive ?? true,
-        images: formData.images ?? [],
-      };
-
-      if (formData.pricingType !== 'custom-quote') {
-        payload.price = Number(formData.price);
-      }
-
       if (editingServiceId) {
         await updateOrganizerService(editingServiceId, payload);
         setSuccess('Service updated successfully.');
@@ -175,55 +276,41 @@ function OrganizerServicesPage() {
 
       setModalOpen(false);
       resetForm();
-
       await loadServices();
     } catch {
-      setError(
-        editingServiceId
-          ? 'Unable to update the service. Please check your details.'
-          : 'Unable to save the service. Please check your details.',
-      );
+      setError('Unable to save the service. Please check your details.');
     } finally {
       setSaving(false);
     }
   };
 
-  // Delete service
   const handleDelete = async (serviceId: string) => {
-    const confirmed = window.confirm(
-      'Are you sure you want to delete this service?',
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm('Are you sure you want to delete this service?')) {
+      return;
+    }
 
     setError('');
     setSuccess('');
 
     try {
       await deleteOrganizerService(serviceId);
-
       setServices((previous) =>
         previous.filter((service) => service._id !== serviceId),
       );
-
-      if (editingServiceId === serviceId) {
-        resetForm();
-        setModalOpen(false);
-      }
-
       setSuccess('Service deleted successfully.');
     } catch {
       setError('Unable to delete this service.');
     }
   };
 
-  // Format service price
   const formatPrice = (service: OrganizerService) => {
     if (service.pricingType === 'custom-quote') {
       return 'Contact for pricing';
     }
 
-    const amount = `₹${service.price?.toLocaleString('en-IN')}`;
+    const amount = formatCurrency(
+      service.totalPrice ?? service.price ?? 0,
+    );
 
     return service.pricingType === 'starting-from'
       ? `Starting from ${amount}`
@@ -232,30 +319,20 @@ function OrganizerServicesPage() {
 
   return (
     <Box>
-      {/* Page Header */}
       <Box sx={{ mb: 3 }}>
-        <Typography
-          component="h1"
-          variant="h4"
-          sx={{ fontWeight: 700 }}
-          gutterBottom
-        >
+        <Typography component="div" variant="h4" sx={{ fontWeight: 700, mb: 1 }}>
           My Services
         </Typography>
 
-        <Typography color="text.secondary" sx={{ mb: 2 }}>
+        <Typography component="div" sx={{ color: 'text.secondary', mb: 2 }}>
           Add and manage the birthday party services offered by your business.
         </Typography>
 
         <Button
           variant="contained"
-          size="small"
           onClick={handleOpenAddModal}
           sx={{
             borderRadius: 2,
-            px: 2,
-            py: 0.8,
-            width: 'fit-content',
             textTransform: 'none',
             fontWeight: 600,
           }}
@@ -264,7 +341,6 @@ function OrganizerServicesPage() {
         </Button>
       </Box>
 
-      {/* Success and Error Messages */}
       {error && !modalOpen && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}
@@ -277,7 +353,6 @@ function OrganizerServicesPage() {
         </Alert>
       )}
 
-      {/* Add / Edit Service Modal */}
       <Dialog
         open={modalOpen}
         onClose={handleCloseModal}
@@ -289,7 +364,7 @@ function OrganizerServicesPage() {
           },
         }}
       >
-        <DialogTitle sx={{ fontWeight: 700, pr: 7 }}>
+        <DialogTitle sx={{ fontWeight: 700 }}>
           {editingServiceId ? 'Edit Service' : 'Add New Service'}
 
           <IconButton
@@ -313,32 +388,25 @@ function OrganizerServicesPage() {
             </Alert>
           )}
 
-          <Box
-            component="form"
-            id="service-form"
-            onSubmit={handleSubmit}
-          >
+          <Box component="form" id="service-form" onSubmit={handleSubmit}>
             <Stack spacing={2.5} sx={{ pt: 1 }}>
-
-              {/* Service Name */}
               <TextField
                 label="Service Name"
                 placeholder="Example: Superhero Birthday Decoration"
                 value={formData.serviceName}
                 onChange={(event) =>
-                  handleChange('serviceName', event.target.value)
+                  handleBasicChange('serviceName', event.target.value)
                 }
                 required
                 fullWidth
               />
 
-              {/* Service Category */}
               <TextField
                 select
                 label="Service Category"
                 value={formData.category}
                 onChange={(event) =>
-                  handleChange(
+                  handleBasicChange(
                     'category',
                     event.target.value as ServiceCategory,
                   )
@@ -354,13 +422,12 @@ function OrganizerServicesPage() {
                 </MenuItem>
               </TextField>
 
-              {/* Service Description */}
               <TextField
                 label="Service Description"
                 placeholder="Describe what is included in this service..."
                 value={formData.description}
                 onChange={(event) =>
-                  handleChange('description', event.target.value)
+                  handleBasicChange('description', event.target.value)
                 }
                 multiline
                 rows={4}
@@ -368,7 +435,6 @@ function OrganizerServicesPage() {
                 fullWidth
               />
 
-              {/* Pricing Type */}
               <TextField
                 select
                 label="Pricing Type"
@@ -377,10 +443,6 @@ function OrganizerServicesPage() {
                   setFormData((previous) => ({
                     ...previous,
                     pricingType: event.target.value as PricingType,
-                    price:
-                      event.target.value === 'custom-quote'
-                        ? undefined
-                        : previous.price,
                   }))
                 }
                 fullWidth
@@ -390,34 +452,134 @@ function OrganizerServicesPage() {
                 <MenuItem value="custom-quote">Custom Quote</MenuItem>
               </TextField>
 
-              {/* Price */}
-              {formData.pricingType !== 'custom-quote' && (
-                <TextField
-                  label={
-                    formData.pricingType === 'fixed'
-                      ? 'Service Price (₹)'
-                      : 'Starting Price (₹)'
-                  }
-                  type="number"
-                  value={formData.price ?? ''}
-                  onChange={(event) =>
-                    setFormData((previous) => ({
-                      ...previous,
-                      price:
-                        event.target.value === ''
-                          ? undefined
-                          : Number(event.target.value),
-                    }))
-                  }
-                  slotProps={{
-                    htmlInput: { min: 0 },
-                  }}
-                  required
-                  fullWidth
-                />
-              )}
+              <Box>
+                <Typography component="div" variant="h6" sx={{ fontWeight: 700 }}>
+                  Items Included
+                </Typography>
 
-              {/* Active / Inactive - Edit Only */}
+                <Typography component="div" sx={{ color: 'text.secondary' }}>
+                  Add all items included in this service.
+                </Typography>
+              </Box>
+
+              {formData.items.map((item, index) => (
+                <Box
+                  key={index}
+                  sx={{
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    borderRadius: 2,
+                    p: 2,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      mb: 2,
+                    }}
+                  >
+                    <Typography component="div" sx={{ fontWeight: 700 }}>
+                      Item {index + 1}
+                    </Typography>
+
+                    <IconButton
+                      color="error"
+                      aria-label="Remove item"
+                      onClick={() => handleRemoveItem(index)}
+                    >
+                     <DeleteIcon />
+                    </IconButton>
+                  </Box>
+
+                  <Stack spacing={2}>
+                    <TextField
+                      label="Item Name"
+                      placeholder="Example: Balloon decoration"
+                      value={item.itemName}
+                      onChange={(event) =>
+                        handleItemChange(index, 'itemName', event.target.value)
+                      }
+                      required
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Quantity"
+                      type="number"
+                      value={item.quantity}
+                      onChange={(event) =>
+                        handleItemChange(index, 'quantity', event.target.value)
+                      }
+                      slotProps={{
+                        htmlInput: {
+                          min: 1,
+                          step: 1,
+                        },
+                      }}
+                      required
+                      fullWidth
+                    />
+
+                    <TextField
+                      label="Price per item (₹)"
+                      type="number"
+                      value={item.price}
+                      onChange={(event) =>
+                        handleItemChange(index, 'price', event.target.value)
+                      }
+                      slotProps={{
+                        htmlInput: {
+                          min: 0,
+                          step: 0.01,
+                        },
+                      }}
+                      required
+                      fullWidth
+                    />
+
+                    <Typography
+                      component="div"
+                      sx={{
+                        textAlign: 'right',
+                        fontWeight: 700,
+                      }}
+                    >
+                      Item Total: {formatCurrency(item.quantity * item.price)}
+                    </Typography>
+                  </Stack>
+                </Box>
+              ))}
+
+              <Button
+                variant="outlined"
+                onClick={handleAddItem}
+                sx={{ textTransform: 'none' }}
+              >
+                + Add Another Item
+              </Button>
+
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: 2,
+                  bgcolor: 'action.hover',
+                }}
+              >
+                <Typography component="div" sx={{ color: 'text.secondary' }}>
+                  Total Package Price
+                </Typography>
+
+                <Typography
+                  component="div"
+                  variant="h5"
+                  sx={{ fontWeight: 700 }}
+                >
+                  {formatCurrency(formData.totalPrice)}
+                </Typography>
+              </Box>
+
               {editingServiceId && (
                 <FormControlLabel
                   control={
@@ -431,19 +593,13 @@ function OrganizerServicesPage() {
                       }
                     />
                   }
-                  label={
-                    formData.isActive
-                      ? 'Service Active'
-                      : 'Service Inactive'
-                  }
+                  label="Service Active"
                 />
               )}
-
             </Stack>
           </Box>
         </DialogContent>
 
-        {/* Modal Footer */}
         <DialogActions sx={{ p: 2.5 }}>
           <Button
             variant="outlined"
@@ -474,8 +630,8 @@ function OrganizerServicesPage() {
         </DialogActions>
       </Dialog>
 
-      {/* My Listed Services */}
       <Typography
+        component="div"
         variant="h6"
         sx={{ fontWeight: 700, mb: 2 }}
       >
@@ -483,23 +639,17 @@ function OrganizerServicesPage() {
       </Typography>
 
       {loading ? (
-        <Box
-          sx={{
-            display: 'flex',
-            justifyContent: 'center',
-            py: 4,
-          }}
-        >
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
           <CircularProgress />
         </Box>
       ) : services.length === 0 ? (
         <Card sx={{ borderRadius: 3 }}>
           <CardContent sx={{ py: 5, textAlign: 'center' }}>
-            <Typography variant="h6">
+            <Typography component="div" variant="h6">
               No services added yet
             </Typography>
 
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
+            <Typography component="div" sx={{ color: 'text.secondary', mt: 1 }}>
               Click Add New Service to add your first birthday party service.
             </Typography>
           </CardContent>
@@ -510,13 +660,9 @@ function OrganizerServicesPage() {
             <Card key={service._id} sx={{ borderRadius: 3 }}>
               <CardContent>
                 <Stack
-                  direction="column"
+                  direction={{ xs: 'column', sm: 'row' }}
                   spacing={2}
                   sx={{
-                    flexDirection: {
-                      xs: 'column',
-                      sm: 'row',
-                    },
                     justifyContent: 'space-between',
                     alignItems: {
                       xs: 'flex-start',
@@ -526,19 +672,83 @@ function OrganizerServicesPage() {
                 >
                   <Box sx={{ flex: 1 }}>
                     <Typography
+                      component="div"
                       variant="h6"
                       sx={{ fontWeight: 700 }}
                     >
                       {service.serviceName}
                     </Typography>
 
-                    <Typography color="text.secondary" sx={{ mt: 1 }}>
+                    <Typography
+                      component="div"
+                      sx={{ color: 'text.secondary', mt: 1 }}
+                    >
                       {service.description}
                     </Typography>
 
-                    <Typography sx={{ mt: 1, fontWeight: 600 }}>
+                    <Typography
+                      component="div"
+                      sx={{ mt: 1, fontWeight: 600 }}
+                    >
                       {formatPrice(service)}
                     </Typography>
+
+                    {(service.items || []).length > 0 && (
+                      <Box sx={{ mt: 2 }}>
+                        <Typography
+                          component="div"
+                          sx={{ fontWeight: 700, mb: 1 }}
+                        >
+                          Items Included
+                        </Typography>
+
+                        {(service.items || []).map((item, index) => (
+                          <Box
+                            key={item._id || index}
+                            sx={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              mb: 1,
+                            }}
+                          >
+                            <Typography component="div" variant="body2">
+                              {item.itemName} × {item.quantity}
+                            </Typography>
+
+                            <Typography
+                              component="div"
+                              variant="body2"
+                              sx={{ fontWeight: 600 }}
+                            >
+                              {formatCurrency(
+                                item.total ?? item.quantity * item.price,
+                              )}
+                            </Typography>
+                          </Box>
+                        ))}
+
+                        <Box
+                          sx={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            mt: 1,
+                            pt: 1,
+                            borderTop: '1px solid',
+                            borderColor: 'divider',
+                          }}
+                        >
+                          <Typography component="div" sx={{ fontWeight: 700 }}>
+                            Total Package Price
+                          </Typography>
+
+                          <Typography component="div" sx={{ fontWeight: 700 }}>
+                            {formatCurrency(
+                              service.totalPrice ?? service.price ?? 0,
+                            )}
+                          </Typography>
+                        </Box>
+                      </Box>
+                    )}
 
                     <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
                       <Chip

@@ -6,7 +6,11 @@ import {
   Typography,
   Button,
 } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+
+import {
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 
 const themes = [
   {
@@ -53,10 +57,14 @@ const themes = [
 
 function CustomerThemesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleViewPhotos = (themeName: string) => {
     navigate(
-      `/customer/themes/${encodeURIComponent(themeName)}`
+      `/customer/themes/${encodeURIComponent(themeName)}`,
+      {
+        state: location.state,
+      },
     );
   };
 

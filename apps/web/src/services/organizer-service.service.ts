@@ -13,11 +13,21 @@ export type PricingType =
   | 'starting-from'
   | 'custom-quote';
 
+export interface OrganizerServiceItem {
+  _id?: string;
+  itemName: string;
+  quantity: number;
+  price: number;
+  total: number;
+}
+
 export interface OrganizerServicePayload {
   serviceName: string;
   category: ServiceCategory;
   description: string;
   pricingType: PricingType;
+  items: OrganizerServiceItem[];
+  totalPrice: number;
   price?: number;
   images?: string[];
   isActive?: boolean;

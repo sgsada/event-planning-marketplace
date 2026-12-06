@@ -48,6 +48,19 @@ const eventSchema = new Schema(
       maxlength: 100,
     },
 
+    // Selected organizer gallery image
+    themeImageId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerGallery',
+      default: null,
+    },
+
+    themeImageUrl: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
     budget: {
       type: Number,
       min: 0,
@@ -65,7 +78,6 @@ const eventSchema = new Schema(
       maxlength: 2000,
     },
 
-    // Controls whether organisers can discover this event
     visibility: {
       type: String,
       enum: ['private', 'public'],
@@ -73,7 +85,6 @@ const eventSchema = new Schema(
       index: true,
     },
 
-    // Optional deadline for receiving quotations
     quotationDeadline: {
       type: Date,
       default: null,
@@ -90,7 +101,6 @@ const eventSchema = new Schema(
   }
 );
 
-// Efficient lookup of published events
 eventSchema.index({
   visibility: 1,
   status: 1,

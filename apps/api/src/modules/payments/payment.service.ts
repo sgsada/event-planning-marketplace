@@ -612,3 +612,28 @@ export const reconcileCapturedPayment = async (
     currency: String(razorpayPayment.currency),
   });
 };
+
+
+/**
+ * Get payment history and commission details for an organiser.
+ */
+export const getOrganizerPayments = async (organizerId: string) => {
+  const payments = await Payment.find({ organizerId })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const commissions = await Commission.find({ organizerId }).lean();
+
+  const commissionByBookingId = new Map(
+    commissions.map((commission) => [
+      commission.bookingId.toString(),
+      commission,
+    ]),
+  );
+
+  return payments.map((payment) => ({
+    ...payment,
+    commission:
+      commissionByBookingId.get(payment.bookingId.toString()) ?? null,
+  }));
+};

@@ -1,5 +1,7 @@
 
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+
 import {
   Alert,
   Box,
@@ -39,66 +41,34 @@ import {
   type CreateEventPayload,
 } from '../../services/event.service';
 
+interface SelectedThemePhoto {
+  _id: string;
+  title: string;
+  mediaUrl: string;
+  theme: string;
+}
+
+interface GalleryReturnState {
+  formData: CreateEventPayload;
+  editingEventId: string | null;
+  selectedThemePhoto: SelectedThemePhoto | null;
+}
+
+interface GalleryNavigationState {
+  selectedThemePhoto?: SelectedThemePhoto;
+  returnState?: GalleryReturnState;
+}
+
 const initialForm: CreateEventPayload = {
   birthdayPersonName: '',
   venueType: 'not-decided',
   status: 'draft',
 };
 
-const themeOptions = [
-  {
-    name: 'Superhero',
-    emoji: '🦸',
-    description: 'Superhero decorations and activities',
-  },
-  {
-    name: 'Space Adventure',
-    emoji: '🚀',
-    description: 'Planets, rockets and galaxy decorations',
-  },
-  {
-    name: 'Princess',
-    emoji: '👑',
-    description: 'A magical fairy-tale celebration',
-  },
-  {
-    name: 'Jungle Safari',
-    emoji: '🦁',
-    description: 'Animals, greenery and safari fun',
-  },
-  {
-    name: 'Unicorn',
-    emoji: '🦄',
-    description: 'Colorful, magical unicorn decorations',
-  },
-  {
-    name: 'Dinosaur',
-    emoji: '🦖',
-    description: 'A prehistoric birthday adventure',
-  },
-  {
-    name: 'Cars & Racing',
-    emoji: '🏎️',
-    description: 'Racing decorations and car activities',
-  },
-  {
-    name: 'Under the Sea',
-    emoji: '🧜',
-    description: 'Ocean, mermaid and sea-life decorations',
-  },
-  {
-    name: 'Custom Theme',
-    emoji: '🎨',
-    description: 'I have my own theme idea',
-  },
-  {
-    name: 'Not decided',
-    emoji: '💡',
-    description: 'Suggest some themes for me',
-  },
-];
-
 function CustomerEventsPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [events, setEvents] = useState<BirthdayEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -116,18 +86,17 @@ function CustomerEventsPage() {
     null,
   );
 
-  const [customThemeName, setCustomThemeName] = useState('');
+  const [selectedThemePhoto, setSelectedThemePhoto] =
+    useState<SelectedThemePhoto | null>(null);
 
   const fetchEvents = async () => {
     try {
       setError('');
 
       const data = await getMyEvents();
-
       setEvents(data);
     } catch (err) {
       console.error('Failed to fetch birthday events:', err);
-
       setError('Unable to load your birthday events. Please try again.');
     } finally {
       setLoading(false);
@@ -135,8 +104,41 @@ function CustomerEventsPage() {
   };
 
   useEffect(() => {
-    fetchEvents();
+    void fetchEvents();
   }, []);
+
+  // Restore the event form after returning from the theme gallery.
+  useEffect(() => {
+    const navigationState = location.state as
+      | GalleryNavigationState
+      | null;
+
+    if (
+      !navigationState?.selectedThemePhoto ||
+      !navigationState.returnState
+    ) {
+      return;
+    }
+
+    const returnedState = navigationState.returnState;
+    const photo = navigationState.selectedThemePhoto;
+
+    setFormData({
+      ...returnedState.formData,
+      theme: photo.theme,
+      themeImageId: photo._id,
+    });
+
+    setEditingEventId(returnedState.editingEventId || null);
+    setSelectedThemePhoto(photo);
+    setFormError('');
+    setOpenForm(true);
+
+    navigate(location.pathname, {
+      replace: true,
+      state: null,
+    });
+  }, [location.key]);
 
   const handleFieldChange = (
     field: keyof CreateEventPayload,
@@ -153,29 +155,30 @@ function CustomerEventsPage() {
     }));
   };
 
-  const handleThemeSelect = (themeName: string) => {
-    handleFieldChange('theme', themeName);
+  const handleBrowseThemePhotos = () => {
+    const returnState: GalleryReturnState = {
+      formData,
+      editingEventId,
+      selectedThemePhoto,
+    };
 
-    if (themeName !== 'Custom Theme') {
-      setCustomThemeName('');
-    }
+    navigate('/customer/themes', {
+      state: {
+        returnTo: location.pathname,
+        returnState,
+      },
+    });
   };
 
   const handleOpenCreate = () => {
     setEditingEventId(null);
     setFormData(initialForm);
-    setCustomThemeName('');
+    setSelectedThemePhoto(null);
     setFormError('');
     setOpenForm(true);
   };
 
   const handleOpenEdit = (event: BirthdayEvent) => {
-    const savedTheme = event.theme || '';
-
-    const isStandardTheme = themeOptions.some(
-      (theme) => theme.name === savedTheme,
-    );
-
     setEditingEventId(event._id);
 
     setFormData({
@@ -187,19 +190,23 @@ function CustomerEventsPage() {
       eventTime: event.eventTime,
       venueAddress: event.venueAddress,
       guestCount: event.guestCount,
-      theme: isStandardTheme
-        ? savedTheme
-        : savedTheme
-          ? 'Custom Theme'
-          : '',
+      theme: event.theme || undefined,
+      themeImageId: event.themeImageId || undefined,
       budget: event.budget,
       venueType: event.venueType,
       additionalRequirements: event.additionalRequirements,
       status: event.status === 'planning' ? 'planning' : 'draft',
     });
 
-    setCustomThemeName(
-      savedTheme && !isStandardTheme ? savedTheme : '',
+    setSelectedThemePhoto(
+      event.themeImageId && event.themeImageUrl
+        ? {
+            _id: event.themeImageId,
+            title: event.theme || 'Selected theme photo',
+            mediaUrl: event.themeImageUrl,
+            theme: event.theme || '',
+          }
+        : null,
     );
 
     setFormError('');
@@ -212,8 +219,18 @@ function CustomerEventsPage() {
     setOpenForm(false);
     setEditingEventId(null);
     setFormData(initialForm);
-    setCustomThemeName('');
+    setSelectedThemePhoto(null);
     setFormError('');
+  };
+
+  const handleRemoveThemePhoto = () => {
+    setSelectedThemePhoto(null);
+
+    setFormData((previous) => ({
+      ...previous,
+      theme: undefined,
+      themeImageId: undefined,
+    }));
   };
 
   const handleSaveEvent = async () => {
@@ -224,23 +241,13 @@ function CustomerEventsPage() {
       return;
     }
 
-    if (
-      formData.theme === 'Custom Theme' &&
-      !customThemeName.trim()
-    ) {
-      setFormError('Please enter your custom birthday theme.');
-      return;
-    }
-
     try {
       setSaving(true);
 
       const payload: CreateEventPayload = {
         ...formData,
-        theme:
-          formData.theme === 'Custom Theme'
-            ? customThemeName.trim()
-            : formData.theme,
+        theme: selectedThemePhoto?.theme || undefined,
+        themeImageId: selectedThemePhoto?._id,
       };
 
       if (editingEventId) {
@@ -252,7 +259,7 @@ function CustomerEventsPage() {
       setOpenForm(false);
       setEditingEventId(null);
       setFormData(initialForm);
-      setCustomThemeName('');
+      setSelectedThemePhoto(null);
 
       await fetchEvents();
     } catch (err) {
@@ -284,7 +291,6 @@ function CustomerEventsPage() {
       );
     } catch (err) {
       console.error('Failed to delete birthday event:', err);
-
       setError('Unable to delete this event. Please try again.');
     } finally {
       setDeletingEventId(null);
@@ -303,7 +309,6 @@ function CustomerEventsPage() {
       setError('');
 
       await publishEvent(eventId);
-
       await fetchEvents();
     } catch (err) {
       console.error('Failed to publish birthday event:', err);
@@ -338,16 +343,12 @@ function CustomerEventsPage() {
     switch (status) {
       case 'planning':
         return 'primary';
-
       case 'confirmed':
         return 'success';
-
       case 'completed':
         return 'default';
-
       case 'cancelled':
         return 'error';
-
       default:
         return 'warning';
     }
@@ -423,7 +424,21 @@ function CustomerEventsPage() {
             <Grid key={event._id} size={{ xs: 12, md: 6, lg: 4 }}>
               <Card elevation={2} className="h-full">
                 <CardContent>
-                  {/* Event Name and Status */}
+                  {event.themeImageUrl && (
+                    <Box
+                      component="img"
+                      src={event.themeImageUrl}
+                      alt={event.theme || 'Birthday theme'}
+                      sx={{
+                        width: '100%',
+                        height: 180,
+                        objectFit: 'cover',
+                        borderRadius: 2,
+                        mb: 2,
+                      }}
+                    />
+                  )}
+
                   <Box className="flex justify-between items-start gap-2 mb-4">
                     <Box>
                       <Typography variant="h6" sx={{ fontWeight: 700 }}>
@@ -461,50 +476,41 @@ function CustomerEventsPage() {
                     </Box>
                   </Box>
 
-                  {/* Event Date */}
                   <Box className="flex items-center gap-2 mb-3">
                     <CalendarMonth color="action" />
-
                     <Typography variant="body2">
                       {formatDate(event.eventDate)}
                       {event.eventTime && ` · ${event.eventTime}`}
                     </Typography>
                   </Box>
 
-                  {/* Theme */}
                   {event.theme && (
                     <Box className="flex items-center gap-2 mb-3">
                       <Palette color="action" />
-
                       <Typography variant="body2">
                         Theme: {event.theme}
                       </Typography>
                     </Box>
                   )}
 
-                  {/* Guest Count */}
                   {event.guestCount !== undefined && (
                     <Box className="flex items-center gap-2 mb-3">
                       <Groups color="action" />
-
                       <Typography variant="body2">
                         {event.guestCount} guests
                       </Typography>
                     </Box>
                   )}
 
-                  {/* Venue */}
                   {event.venueAddress && (
                     <Box className="flex items-center gap-2 mb-3">
                       <LocationOn color="action" />
-
                       <Typography variant="body2">
                         {event.venueAddress}
                       </Typography>
                     </Box>
                   )}
 
-                  {/* Budget */}
                   <Box className="mt-4 pt-3 border-t border-slate-200">
                     <Typography color="text.secondary" variant="body2">
                       Estimated Budget
@@ -515,11 +521,9 @@ function CustomerEventsPage() {
                     </Typography>
                   </Box>
 
-                  {/* Event Actions */}
                   {(event.status === 'draft' ||
                     event.status === 'planning') && (
                     <Box className="flex flex-wrap gap-2 mt-4">
-                      {/* Edit */}
                       <Button
                         size="small"
                         variant="outlined"
@@ -529,7 +533,6 @@ function CustomerEventsPage() {
                         Edit
                       </Button>
 
-                      {/* Delete Draft */}
                       {event.status === 'draft' && (
                         <Button
                           size="small"
@@ -545,7 +548,6 @@ function CustomerEventsPage() {
                         </Button>
                       )}
 
-                      {/* Publish Private Event */}
                       {event.visibility !== 'public' && (
                         <Button
                           size="small"
@@ -581,13 +583,8 @@ function CustomerEventsPage() {
 
         <DialogContent>
           <Box className="flex flex-col gap-4 pt-2">
-            {formError && (
-              <Alert severity="error">
-                {formError}
-              </Alert>
-            )}
+            {formError && <Alert severity="error">{formError}</Alert>}
 
-            {/* Birthday Person's Name */}
             <TextField
               label="Birthday Person's Name"
               fullWidth
@@ -598,7 +595,6 @@ function CustomerEventsPage() {
               }
             />
 
-            {/* Age */}
             <TextField
               label="Age"
               type="number"
@@ -610,7 +606,6 @@ function CustomerEventsPage() {
               }}
             />
 
-            {/* Event Date */}
             <TextField
               label="Event Date"
               type="date"
@@ -624,7 +619,6 @@ function CustomerEventsPage() {
               }}
             />
 
-            {/* Event Time */}
             <TextField
               label="Event Time"
               type="time"
@@ -638,7 +632,6 @@ function CustomerEventsPage() {
               }}
             />
 
-            {/* Venue Address */}
             <TextField
               label="Venue Address"
               fullWidth
@@ -650,7 +643,6 @@ function CustomerEventsPage() {
               }
             />
 
-            {/* Venue Type */}
             <TextField
               label="Venue Type"
               select
@@ -665,7 +657,6 @@ function CustomerEventsPage() {
               <MenuItem value="outdoor">Outdoor</MenuItem>
             </TextField>
 
-            {/* Guest Count */}
             <TextField
               label="Number of Guests"
               type="number"
@@ -685,7 +676,7 @@ function CustomerEventsPage() {
                 variant="subtitle1"
                 sx={{ fontWeight: 700, mb: 1 }}
               >
-                Choose a Birthday Theme
+                Birthday Theme
               </Typography>
 
               <Typography
@@ -693,95 +684,56 @@ function CustomerEventsPage() {
                 color="text.secondary"
                 sx={{ mb: 2 }}
               >
-                Browse our themes and select the one you like. You can change
-                it later.
+                Browse photos uploaded by event organisers and choose your
+                preferred birthday theme.
               </Typography>
 
-              <Grid container spacing={1.5}>
-                {themeOptions.map((theme) => {
-                  const isSelected = formData.theme === theme.name;
+              <Button
+                variant="outlined"
+                startIcon={<Palette />}
+                onClick={handleBrowseThemePhotos}
+                fullWidth
+              >
+                Browse Theme Photos
+              </Button>
 
-                  return (
-                    <Grid
-                      key={theme.name}
-                      size={{ xs: 6, sm: 4 }}
-                    >
-                      <Card
-                        onClick={() => handleThemeSelect(theme.name)}
-                        sx={{
-                          height: '100%',
-                          cursor: 'pointer',
-                          border: '2px solid',
-                          borderColor: isSelected
-                            ? 'primary.main'
-                            : 'divider',
-                          backgroundColor: isSelected
-                            ? 'action.selected'
-                            : 'background.paper',
-                          transition: '0.2s',
-                          '&:hover': {
-                            borderColor: 'primary.main',
-                            transform: 'translateY(-2px)',
-                          },
-                        }}
-                      >
-                        <CardContent
-                          sx={{
-                            textAlign: 'center',
-                            p: 2,
-                            '&:last-child': { pb: 2 },
-                          }}
-                        >
-                          <Typography sx={{ fontSize: 36, mb: 1 }}>
-                            {theme.emoji}
-                          </Typography>
+              {selectedThemePhoto && (
+                <Box sx={{ mt: 2 }}>
+                  <Typography
+                    variant="subtitle2"
+                    sx={{ fontWeight: 700, mb: 1 }}
+                  >
+                    Selected Theme: {selectedThemePhoto.theme}
+                  </Typography>
 
-                          <Typography
-                            variant="subtitle2"
-                            sx={{ fontWeight: 700, mb: 0.5 }}
-                          >
-                            {theme.name}
-                          </Typography>
+                  <Box
+                    component="img"
+                    src={selectedThemePhoto.mediaUrl}
+                    alt={selectedThemePhoto.title}
+                    sx={{
+                      width: '100%',
+                      maxWidth: 280,
+                      height: 180,
+                      objectFit: 'cover',
+                      borderRadius: 2,
+                    }}
+                  />
 
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                          >
-                            {theme.description}
-                          </Typography>
+                  <Typography variant="body2" sx={{ mt: 1 }}>
+                    {selectedThemePhoto.title}
+                  </Typography>
 
-                          {isSelected && (
-                            <Box>
-                              <Chip
-                                label="Selected"
-                                color="primary"
-                                size="small"
-                                sx={{ mt: 1 }}
-                              />
-                            </Box>
-                          )}
-                        </CardContent>
-                      </Card>
-                    </Grid>
-                  );
-                })}
-              </Grid>
-
-              {/* Custom Theme Input */}
-              {formData.theme === 'Custom Theme' && (
-                <TextField
-                  label="Enter Your Custom Theme"
-                  fullWidth
-                  required
-                  sx={{ mt: 2 }}
-                  value={customThemeName}
-                  onChange={(e) => setCustomThemeName(e.target.value)}
-                  placeholder="Example: Cricket, Barbie, Harry Potter"
-                />
+                  <Button
+                    size="small"
+                    color="error"
+                    onClick={handleRemoveThemePhoto}
+                  >
+                    Remove Photo
+                  </Button>
+                </Box>
               )}
             </Box>
 
-            {/* Budget */}
             <TextField
               label="Estimated Budget (₹)"
               type="number"
@@ -795,7 +747,6 @@ function CustomerEventsPage() {
               }}
             />
 
-            {/* Additional Requirements */}
             <TextField
               label="Additional Requirements"
               fullWidth
@@ -810,12 +761,8 @@ function CustomerEventsPage() {
           </Box>
         </DialogContent>
 
-        {/* Dialog Actions */}
         <DialogActions className="px-6 pb-4">
-          <Button
-            onClick={handleCloseForm}
-            disabled={saving}
-          >
+          <Button onClick={handleCloseForm} disabled={saving}>
             Cancel
           </Button>
 

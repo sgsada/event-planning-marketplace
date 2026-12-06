@@ -6,6 +6,7 @@ import {
   createPaymentOrder,
   verifyPayment,
   reconcileCapturedPayment,
+  getOrganizerPayments,
 } from './payment.service.js';
 
 export const createMyPaymentOrder = async (
@@ -111,6 +112,28 @@ export const reconcileMyCapturedPayment = async (
       success: true,
       message: 'Captured payment reconciled successfully.',
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const getMyOrganizerPayments = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    if (!req.user || req.user.role !== 'organizer') {
+      throw new AppError('Only organisers can view these payments.', 403);
+    }
+
+    const payments = await getOrganizerPayments(req.user.userId);
+
+    res.status(200).json({
+      success: true,
+      data: { payments },
     });
   } catch (error) {
     next(error);

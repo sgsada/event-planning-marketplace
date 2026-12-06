@@ -43,6 +43,46 @@ interface VerifyPaymentApiResponse {
   data: VerifyPaymentResponse;
 }
 
+export interface OrganizerCommission {
+  _id: string;
+  bookingId: string;
+  paymentId: string;
+  grossAmount: number;
+  commissionRateBps: number;
+  commissionAmount: number;
+  organizerAmount: number;
+  currency: string;
+  status: 'pending' | 'available' | 'paid' | 'reversed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrganizerPayment {
+  _id: string;
+  bookingId: string;
+  quotationId: string;
+  customerId: string;
+  organizerId: string;
+  gateway: 'razorpay';
+  gatewayOrderId: string;
+  gatewayPaymentId?: string;
+  amount: number;
+  currency: string;
+  status: 'created' | 'authorized' | 'captured' | 'failed' | 'refunded';
+  receipt: string;
+  paidAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  commission: OrganizerCommission | null;
+}
+
+interface OrganizerPaymentsApiResponse {
+  success: boolean;
+  data: {
+    payments: OrganizerPayment[];
+  };
+}
+
 export const createPaymentOrder = async (
   bookingId: string,
 ): Promise<CreatePaymentOrderResponse> => {
@@ -63,4 +103,12 @@ export const verifyPayment = async (
   );
 
   return response.data.data;
+};
+
+export const getMyOrganizerPayments = async (): Promise<OrganizerPayment[]> => {
+  const response = await api.get<OrganizerPaymentsApiResponse>(
+    '/payments/organizer',
+  );
+
+  return response.data.data.payments ?? [];
 };

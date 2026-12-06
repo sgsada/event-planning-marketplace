@@ -27,6 +27,9 @@ import ProtectedRoute from './ProtectedRoute';
 import OrganizerGalleryPage from '../pages/organizer/OrganizerGalleryPage';
 import CustomerThemeGalleryPage from '../pages/customer/CustomerThemeGalleryPage';
 import OrganizerAvailableEventsPage from '../pages/organizer/OrganizerAvailableEventsPage';
+import OrganizerBookingsPage from '../pages/organizer/OrganizerBookingsPage';
+import OrganizerPaymentsPage from '../pages/organizer/OrganizerPaymentsPage';
+import ExploreEventsPage from '../pages/ExploreEventsPage';
 
 function AppRouter() {
   return (
@@ -34,6 +37,7 @@ function AppRouter() {
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/events" element={<ExploreEventsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
         </Route>
@@ -106,6 +110,14 @@ function AppRouter() {
             <Route
               path="/organizer/quotations"
               element={<OrganizerQuotationsPage />}
+            />
+            <Route
+              path="/organizer/payments"
+              element={<OrganizerPaymentsPage />}
+            />
+            <Route
+              path="/organizer/bookings"
+              element={<OrganizerBookingsPage />}
             />
           </Route>
         </Route>
