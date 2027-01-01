@@ -17,7 +17,10 @@ export const registerSchema = z
 
     mobile: z
       .string()
-      .regex(/^[6-9]\d{9}$/, 'Please provide a valid 10-digit Indian mobile number.'),
+      .regex(
+        /^\+[1-9]\d{7,14}$/,
+        'Please provide a valid international mobile number including country code.',
+      ),
 
     password: z
       .string()
@@ -35,16 +38,50 @@ export const registerSchema = z
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 
-
 export const loginSchema = z.object({
-  email: z.string()
+  email: z
+    .string()
     .trim()
     .email('Please provide a valid email address.')
     .toLowerCase(),
 
-  password: z.string()
-    .min(1, 'Password is required.'),
+  password: z.string().min(1, 'Password is required.'),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+// Forgot password validation
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email('Please provide a valid email address.')
+    .toLowerCase(),
+});
+
+export type ForgotPasswordInput = z.infer<
+  typeof forgotPasswordSchema
+>;
+
+// Reset password validation
+export const resetPasswordSchema = z
+  .object({
+    token: z
+      .string()
+      .min(1, 'Password reset token is required.'),
+
+    password: z
+      .string()
+      .min(8, 'Password must contain at least 8 characters.')
+      .max(128, 'Password cannot exceed 128 characters.'),
+
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
+
+export type ResetPasswordInput = z.infer<
+  typeof resetPasswordSchema
+>;

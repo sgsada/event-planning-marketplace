@@ -12,6 +12,11 @@ export interface IUser extends Document {
   password: string;
   role: UserRole;
   status: UserStatus;
+
+  // Password reset fields
+  passwordResetTokenHash?: string;
+  passwordResetExpires?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +61,16 @@ const userSchema = new Schema<IUser>(
       type: String,
       enum: ['active', 'inactive', 'suspended'],
       default: 'active',
+    },
+
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+
+    passwordResetExpires: {
+      type: Date,
+      select: false,
     },
   },
   {

@@ -6,6 +6,8 @@ import NotFoundPage from '../pages/NotFoundPage';
 import MainLayout from '../layouts/MainLayout';
 import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
+import ForgotPasswordPage from '../pages/ForgotPasswordPage';
+import ResetPasswordPage from '../pages/ResetPasswordPage';
 
 import CustomerLayout from '../layouts/CustomerLayout';
 import CustomerDashboardPage from '../pages/customer/CustomerDashboardPage';
@@ -15,6 +17,7 @@ import CustomerEnquiriesPage from '../pages/customer/CustomerEnquiriesPage';
 import CustomerServicesPage from '../pages/customer/CustomerServicesPage';
 import CustomerQuotationsPage from '../pages/customer/CustomerQuotationsPage';
 import CustomerBookingsPage from '../pages/customer/CustomerBookingsPage';
+import CustomerThemeGalleryPage from '../pages/customer/CustomerThemeGalleryPage';
 
 import OrganizerLayout from '../layouts/OrganizerLayout';
 import OrganizerDashboardPage from '../pages/organizer/OrganizerDashboardPage';
@@ -22,24 +25,32 @@ import OrganizerProfilePage from '../pages/organizer/OrganizerProfilePage';
 import OrganizerServicesPage from '../pages/organizer/OrganizerServicesPage';
 import OrganizerEnquiriesPage from '../pages/organizer/OrganizerEnquiriesPage';
 import OrganizerQuotationsPage from '../pages/organizer/OrganizerQuotationsPage';
-
-import ProtectedRoute from './ProtectedRoute';
 import OrganizerGalleryPage from '../pages/organizer/OrganizerGalleryPage';
-import CustomerThemeGalleryPage from '../pages/customer/CustomerThemeGalleryPage';
 import OrganizerAvailableEventsPage from '../pages/organizer/OrganizerAvailableEventsPage';
 import OrganizerBookingsPage from '../pages/organizer/OrganizerBookingsPage';
 import OrganizerPaymentsPage from '../pages/organizer/OrganizerPaymentsPage';
+
+import ProtectedRoute from './ProtectedRoute';
 import ExploreEventsPage from '../pages/ExploreEventsPage';
 
 function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Public routes */}
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/events" element={<ExploreEventsPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/forgot-password"
+            element={<ForgotPasswordPage />}
+          />
+          <Route
+            path="/reset-password"
+            element={<ResetPasswordPage />}
+          />
         </Route>
 
         {/* Customer routes */}
@@ -60,7 +71,7 @@ function AppRouter() {
             <Route
               path="/customer/themes/:theme"
               element={<CustomerThemeGalleryPage />}
-/>
+            />
             <Route
               path="/customer/services"
               element={<CustomerServicesPage />}
@@ -121,6 +132,8 @@ function AppRouter() {
             />
           </Route>
         </Route>
+
+        {/* 404 route */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
