@@ -1,9 +1,21 @@
 
 import api from './api';
 
+export type EventOccasion =
+  | 'birthday'
+  | 'wedding'
+  | 'engagement'
+  | 'anniversary'
+  | 'baby-shower'
+  | 'graduation'
+  | 'corporate-event'
+  | 'other';
+
 export interface BirthdayEvent {
   _id: string;
   customerId: string;
+
+  occasion: EventOccasion;
 
   birthdayPersonName?: string;
   age?: number;
@@ -30,6 +42,8 @@ export interface BirthdayEvent {
 }
 
 export interface CreateEventPayload {
+  occasion: EventOccasion;
+
   birthdayPersonName?: string;
   age?: number;
   eventDate?: string;

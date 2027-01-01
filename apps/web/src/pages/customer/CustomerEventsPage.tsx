@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
@@ -21,13 +22,13 @@ import {
 
 import {
   Add,
-  Cake,
   CalendarMonth,
   Delete,
   Edit,
   Groups,
   LocationOn,
   Palette,
+  Celebration,
 } from '@mui/icons-material';
 
 import {
@@ -38,6 +39,7 @@ import {
   publishEvent,
   type BirthdayEvent,
   type CreateEventPayload,
+  type EventOccasion,
 } from '../../services/event.service';
 
 interface SelectedThemePhoto {
@@ -56,9 +58,27 @@ interface GalleryReturnState {
 interface GalleryNavigationState {
   selectedThemePhoto?: SelectedThemePhoto;
   returnState?: GalleryReturnState;
+  openCreateEvent?: boolean;
+  occasion?: EventOccasion;
 }
 
+const occasionOptions: { value: EventOccasion; label: string }[] = [
+  { value: 'birthday', label: 'Birthday' },
+  { value: 'wedding', label: 'Wedding' },
+  { value: 'engagement', label: 'Engagement' },
+  { value: 'anniversary', label: 'Anniversary' },
+  { value: 'baby-shower', label: 'Baby Shower' },
+  { value: 'graduation', label: 'Graduation' },
+  { value: 'corporate-event', label: 'Corporate Event' },
+  { value: 'other', label: 'Other Celebration' },
+];
+
+const getOccasionLabel = (occasion?: string) =>
+  occasionOptions.find((item) => item.value === occasion)?.label ||
+  'Birthday';
+
 const initialForm: CreateEventPayload = {
+  occasion: 'birthday',
   birthdayPersonName: '',
   venueType: 'not-decided',
   status: 'draft',
@@ -88,14 +108,17 @@ function CustomerEventsPage() {
   const [selectedThemePhoto, setSelectedThemePhoto] =
     useState<SelectedThemePhoto | null>(null);
 
+  const selectedOccasion = formData.occasion || 'birthday';
+  const selectedOccasionLabel = getOccasionLabel(selectedOccasion);
+
   const fetchEvents = async () => {
     try {
       setError('');
       const data = await getMyEvents();
       setEvents(data);
     } catch (err) {
-      console.error('Failed to fetch birthday events:', err);
-      setError('Unable to load your birthday events. Please try again.');
+      console.error('Failed to fetch events:', err);
+      setError('Unable to load your events. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -105,43 +128,83 @@ function CustomerEventsPage() {
     void fetchEvents();
   }, []);
 
-  // Restore the event form after returning from the theme gallery.
+  // Restore the form and selected photo when returning from the gallery.
   useEffect(() => {
     const navigationState = location.state as
       | GalleryNavigationState
       | null;
 
-    if (
-      !navigationState?.selectedThemePhoto ||
-      !navigationState.returnState
-    ) {
+    if (!navigationState) return;
+
+    const returnedState = navigationState.returnState;
+    const photo = navigationState.selectedThemePhoto || null;
+
+    // A selected photo should always reopen the event form,
+    // even if no previous returnState was supplied.
+    if (photo || returnedState) {
+      const restoredForm: CreateEventPayload = {
+        ...(returnedState?.formData || initialForm),
+        occasion:
+          returnedState?.formData?.occasion ||
+          navigationState.occasion ||
+          'birthday',
+      };
+
+      if (photo) {
+        restoredForm.theme = photo.theme;
+        restoredForm.themeImageId = photo._id;
+      }
+
+      setFormData(restoredForm);
+      setEditingEventId(returnedState?.editingEventId || null);
+      setSelectedThemePhoto(
+        photo || returnedState?.selectedThemePhoto || null,
+      );
+      setFormError('');
+      setOpenForm(true);
+
+      navigate(location.pathname, {
+        replace: true,
+        state: null,
+      });
+
       return;
     }
 
-    const returnedState = navigationState.returnState;
-    const photo = navigationState.selectedThemePhoto;
+    // Open a new event form when requested.
+    if (navigationState.openCreateEvent) {
+      setEditingEventId(null);
+      setFormData({
+        ...initialForm,
+        occasion: navigationState.occasion || 'birthday',
+      });
+      setSelectedThemePhoto(null);
+      setFormError('');
+      setOpenForm(true);
 
-    setFormData({
-      ...returnedState.formData,
-      theme: photo.theme,
-      themeImageId: photo._id,
-    });
-
-    setEditingEventId(returnedState.editingEventId || null);
-    setSelectedThemePhoto(photo);
-    setFormError('');
-    setOpenForm(true);
-
-    navigate(location.pathname, {
-      replace: true,
-      state: null,
-    });
+      navigate(location.pathname, {
+        replace: true,
+        state: null,
+      });
+    }
   }, [location.key]);
 
   const handleFieldChange = (
     field: keyof CreateEventPayload,
     value: string,
   ) => {
+    if (field === 'occasion') {
+      setFormData((previous) => ({
+        ...previous,
+        occasion: value as EventOccasion,
+        theme: undefined,
+        themeImageId: undefined,
+      }));
+
+      setSelectedThemePhoto(null);
+      return;
+    }
+
     setFormData((previous) => ({
       ...previous,
       [field]:
@@ -163,6 +226,7 @@ function CustomerEventsPage() {
     navigate('/customer/themes', {
       state: {
         returnTo: location.pathname,
+        occasion: selectedOccasion,
         returnState,
       },
     });
@@ -180,7 +244,8 @@ function CustomerEventsPage() {
     setEditingEventId(event._id);
 
     setFormData({
-      birthdayPersonName: event.birthdayPersonName,
+      occasion: event.occasion || 'birthday',
+      birthdayPersonName: event.birthdayPersonName || '',
       age: event.age,
       eventDate: event.eventDate
         ? event.eventDate.slice(0, 10)
@@ -234,8 +299,13 @@ function CustomerEventsPage() {
   const handleSaveEvent = async () => {
     setFormError('');
 
+    if (!formData.occasion) {
+      setFormError('Please select an occasion.');
+      return;
+    }
+
     if (!formData.birthdayPersonName?.trim()) {
-      setFormError("Please enter the birthday person's name.");
+      setFormError("Please enter the person's name.");
       return;
     }
 
@@ -244,6 +314,7 @@ function CustomerEventsPage() {
 
       const payload: CreateEventPayload = {
         ...formData,
+        occasion: selectedOccasion,
         theme: selectedThemePhoto?.theme || undefined,
         themeImageId: selectedThemePhoto?._id,
       };
@@ -261,7 +332,7 @@ function CustomerEventsPage() {
 
       await fetchEvents();
     } catch (err) {
-      console.error('Failed to save birthday event:', err);
+      console.error('Failed to save event:', err);
 
       setFormError(
         'Unable to save the event. Please check your details and try again.',
@@ -273,7 +344,7 @@ function CustomerEventsPage() {
 
   const handleDeleteEvent = async (eventId: string) => {
     const confirmed = window.confirm(
-      'Are you sure you want to delete this draft birthday event?',
+      'Are you sure you want to delete this draft event?',
     );
 
     if (!confirmed) return;
@@ -288,7 +359,7 @@ function CustomerEventsPage() {
         previous.filter((event) => event._id !== eventId),
       );
     } catch (err) {
-      console.error('Failed to delete birthday event:', err);
+      console.error('Failed to delete event:', err);
       setError('Unable to delete this event. Please try again.');
     } finally {
       setDeletingEventId(null);
@@ -309,7 +380,7 @@ function CustomerEventsPage() {
       await publishEvent(eventId);
       await fetchEvents();
     } catch (err) {
-      console.error('Failed to publish birthday event:', err);
+      console.error('Failed to publish event:', err);
 
       setError(
         'Unable to publish this event. Please complete all required event details and try again.',
@@ -354,14 +425,20 @@ function CustomerEventsPage() {
 
   const sectionTitleSx = {
     fontWeight: 700,
-    color: '#172554',
+    color: '#542044',
     mb: 0.5,
   };
 
   const fieldSx = {
     '& .MuiOutlinedInput-root': {
-      borderRadius: 2,
+      borderRadius: 2.5,
       backgroundColor: '#fff',
+      '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+        borderColor: '#bd3b83',
+      },
+    },
+    '& .MuiInputLabel-root.Mui-focused': {
+      color: '#a52b70',
     },
   };
 
@@ -370,21 +447,21 @@ function CustomerEventsPage() {
     title,
     description,
   }: {
-    icon: React.ReactNode;
+    icon: ReactNode;
     title: string;
     description: string;
   }) => (
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 2 }}>
       <Box
         sx={{
-          width: 40,
-          height: 40,
-          borderRadius: 2,
+          width: 42,
+          height: 42,
+          borderRadius: 2.5,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: '#eff6ff',
-          color: '#2563eb',
+          background: 'linear-gradient(135deg, #fce7f3, #ffe4e6)',
+          color: '#a52b70',
           flexShrink: 0,
         }}
       >
@@ -404,13 +481,13 @@ function CustomerEventsPage() {
 
   const sectionSx = {
     p: { xs: 2, sm: 2.5 },
-    border: '1px solid #e5eaf3',
+    border: '1px solid #f2dce9',
     borderRadius: 3,
     backgroundColor: '#fff',
   };
 
   return (
-    <Box>
+    <Box sx={{ width: '100%', pb: 4 }}>
       {/* Page Header */}
       <Box
         sx={{
@@ -423,12 +500,15 @@ function CustomerEventsPage() {
         }}
       >
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700 }}>
-            My Birthday Events
+          <Typography
+            variant="h4"
+            sx={{ fontWeight: 800, color: '#542044' }}
+          >
+            My Events
           </Typography>
 
           <Typography color="text.secondary" sx={{ mt: 1 }}>
-            View and manage all your birthday celebrations.
+            Manage your celebrations, themes and event plans in one place.
           </Typography>
         </Box>
 
@@ -436,16 +516,27 @@ function CustomerEventsPage() {
           variant="contained"
           startIcon={<Add />}
           onClick={handleOpenCreate}
-          sx={{ borderRadius: 2, px: 2.5, py: 1.2, fontWeight: 700 }}
+          sx={{
+            borderRadius: 2.5,
+            px: 2.5,
+            py: 1.2,
+            fontWeight: 700,
+            textTransform: 'none',
+            background: 'linear-gradient(110deg, #70245c, #c43d86, #ed7186)',
+            boxShadow: '0 5px 16px rgba(174, 48, 119, 0.2)',
+            '&:hover': {
+              background: 'linear-gradient(110deg, #5b1b4a, #a92e72, #dc5c78)',
+            },
+          }}
         >
-          Create Birthday Event
+          Plan an Event
         </Button>
       </Box>
 
       {/* Loading */}
       {loading && (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 12 }}>
-          <CircularProgress />
+          <CircularProgress sx={{ color: '#b83280' }} />
         </Box>
       )}
 
@@ -458,25 +549,58 @@ function CustomerEventsPage() {
 
       {/* Empty State */}
       {!loading && !error && events.length === 0 && (
-        <Card elevation={0} sx={{ border: '1px solid #e5eaf3', borderRadius: 3 }}>
-          <CardContent sx={{ textAlign: 'center', py: 8 }}>
-            <Cake color="primary" sx={{ fontSize: 64, mb: 2 }} />
+        <Card
+          elevation={0}
+          sx={{
+            border: '1px solid #f2dce9',
+            borderRadius: 4,
+            background:
+              'linear-gradient(135deg, #fff8fc 0%, #fff4f1 100%)',
+          }}
+        >
+          <CardContent sx={{ textAlign: 'center', py: 9 }}>
+            <Box
+              sx={{
+                width: 84,
+                height: 84,
+                borderRadius: '50%',
+                mx: 'auto',
+                mb: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'linear-gradient(135deg, #fce7f3, #ffe4e6)',
+                color: '#a52b70',
+              }}
+            >
+              <Celebration sx={{ fontSize: 44 }} />
+            </Box>
 
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              No birthday events yet
+            <Typography
+              variant="h5"
+              sx={{ fontWeight: 800, color: '#542044' }}
+            >
+              Your next celebration starts here
             </Typography>
 
             <Typography color="text.secondary" sx={{ mt: 1 }}>
-              Start planning your celebration by creating your first event.
+              Choose an occasion, discover beautiful themes and start planning.
             </Typography>
 
             <Button
               variant="contained"
               startIcon={<Add />}
-              sx={{ mt: 3, borderRadius: 2 }}
+              sx={{
+                mt: 3,
+                borderRadius: 2.5,
+                px: 3,
+                textTransform: 'none',
+                fontWeight: 700,
+                background: 'linear-gradient(110deg, #70245c, #c43d86, #ed7186)',
+              }}
               onClick={handleOpenCreate}
             >
-              Create Your First Event
+              Plan Your First Event
             </Button>
           </CardContent>
         </Card>
@@ -501,32 +625,45 @@ function CustomerEventsPage() {
               elevation={0}
               sx={{
                 height: '100%',
-                border: '1px solid #e5eaf3',
-                borderRadius: 3,
+                border: '1px solid #f0dce8',
+                borderRadius: 3.5,
                 overflow: 'hidden',
                 transition: '0.2s',
                 '&:hover': {
-                  boxShadow: '0 8px 28px rgba(15, 23, 42, 0.08)',
-                  transform: 'translateY(-2px)',
+                  boxShadow: '0 12px 30px rgba(100, 35, 75, 0.1)',
+                  transform: 'translateY(-3px)',
                 },
               }}
             >
-              <CardContent sx={{ p: 2.5 }}>
-                {event.themeImageUrl && (
-                  <Box
-                    component="img"
-                    src={event.themeImageUrl}
-                    alt={event.theme || 'Birthday theme'}
-                    sx={{
-                      width: '100%',
-                      height: 180,
-                      objectFit: 'cover',
-                      borderRadius: 2,
-                      mb: 2,
-                    }}
-                  />
-                )}
+              {event.themeImageUrl ? (
+                <Box
+                  component="img"
+                  src={event.themeImageUrl}
+                  alt={event.theme || 'Event theme'}
+                  sx={{
+                    width: '100%',
+                    height: 190,
+                    objectFit: 'cover',
+                    display: 'block',
+                  }}
+                />
+              ) : (
+                <Box
+                  sx={{
+                    height: 125,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background:
+                      'linear-gradient(120deg, #fce7f3, #ffe4e6, #fff0e8)',
+                    color: '#a52b70',
+                  }}
+                >
+                  <Celebration sx={{ fontSize: 48 }} />
+                </Box>
+              )}
 
+              <CardContent sx={{ p: 2.5 }}>
                 <Box
                   sx={{
                     display: 'flex',
@@ -536,13 +673,27 @@ function CustomerEventsPage() {
                     mb: 2,
                   }}
                 >
-                  <Box>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                      {event.birthdayPersonName || 'Birthday Celebration'}
+                  <Box sx={{ minWidth: 0 }}>
+                    <Chip
+                      label={getOccasionLabel(event.occasion)}
+                      size="small"
+                      sx={{
+                        mb: 1,
+                        color: '#92245f',
+                        backgroundColor: '#fce7f3',
+                        fontWeight: 700,
+                      }}
+                    />
+
+                    <Typography
+                      variant="h6"
+                      sx={{ fontWeight: 800, color: '#542044' }}
+                    >
+                      {event.birthdayPersonName || 'Celebration'}
                     </Typography>
 
-                    {event.age !== undefined && (
-                      <Typography color="text.secondary">
+                    {event.occasion === 'birthday' && event.age !== undefined && (
+                      <Typography color="text.secondary" variant="body2">
                         Turning {event.age}
                       </Typography>
                     )}
@@ -576,7 +727,7 @@ function CustomerEventsPage() {
                 </Box>
 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                  <CalendarMonth color="action" fontSize="small" />
+                  <CalendarMonth sx={{ color: '#b83280' }} fontSize="small" />
                   <Typography variant="body2">
                     {formatDate(event.eventDate)}
                     {event.eventTime && ` · ${event.eventTime}`}
@@ -585,7 +736,7 @@ function CustomerEventsPage() {
 
                 {event.theme && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                    <Palette color="action" fontSize="small" />
+                    <Palette sx={{ color: '#b83280' }} fontSize="small" />
                     <Typography variant="body2">
                       Theme: {event.theme}
                     </Typography>
@@ -594,7 +745,7 @@ function CustomerEventsPage() {
 
                 {event.guestCount !== undefined && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                    <Groups color="action" fontSize="small" />
+                    <Groups sx={{ color: '#b83280' }} fontSize="small" />
                     <Typography variant="body2">
                       {event.guestCount} guests
                     </Typography>
@@ -603,19 +754,22 @@ function CustomerEventsPage() {
 
                 {event.venueAddress && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                    <LocationOn color="action" fontSize="small" />
+                    <LocationOn sx={{ color: '#b83280' }} fontSize="small" />
                     <Typography variant="body2">
                       {event.venueAddress}
                     </Typography>
                   </Box>
                 )}
 
-                <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid #e5eaf3' }}>
+                <Box sx={{ mt: 2.5, pt: 2, borderTop: '1px solid #f2dce9' }}>
                   <Typography color="text.secondary" variant="body2">
                     Estimated Budget
                   </Typography>
 
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                  <Typography
+                    variant="h6"
+                    sx={{ fontWeight: 800, color: '#542044' }}
+                  >
                     {formatBudget(event.budget)}
                   </Typography>
                 </Box>
@@ -628,6 +782,11 @@ function CustomerEventsPage() {
                       variant="outlined"
                       startIcon={<Edit />}
                       onClick={() => handleOpenEdit(event)}
+                      sx={{
+                        borderColor: '#bd6b9e',
+                        color: '#92245f',
+                        textTransform: 'none',
+                      }}
                     >
                       Edit
                     </Button>
@@ -640,6 +799,7 @@ function CustomerEventsPage() {
                         startIcon={<Delete />}
                         disabled={deletingEventId === event._id}
                         onClick={() => handleDeleteEvent(event._id)}
+                        sx={{ textTransform: 'none' }}
                       >
                         {deletingEventId === event._id
                           ? 'Deleting...'
@@ -651,9 +811,13 @@ function CustomerEventsPage() {
                       <Button
                         size="small"
                         variant="contained"
-                        color="success"
                         disabled={publishingEventId === event._id}
                         onClick={() => handlePublishEvent(event._id)}
+                        sx={{
+                          backgroundColor: '#a52b70',
+                          textTransform: 'none',
+                          '&:hover': { backgroundColor: '#84215a' },
+                        }}
                       >
                         {publishingEventId === event._id
                           ? 'Publishing...'
@@ -685,11 +849,11 @@ function CustomerEventsPage() {
           },
         }}
       >
-        {/* Dialog Header */}
         <DialogTitle
           sx={{
             p: 0,
-            background: 'linear-gradient(120deg, #123c91 0%, #2563eb 60%, #60a5fa 100%)',
+            background:
+              'linear-gradient(120deg, #542044 0%, #a52b70 58%, #ed7186 100%)',
             color: '#fff',
           }}
         >
@@ -714,30 +878,29 @@ function CustomerEventsPage() {
                 flexShrink: 0,
               }}
             >
-              <Cake sx={{ fontSize: 32, color: '#fff' }} />
+              <Celebration sx={{ fontSize: 32, color: '#fff' }} />
             </Box>
 
             <Box>
               <Typography variant="h5" sx={{ fontWeight: 800 }}>
-                {editingEventId ? 'Edit Your Birthday Event' : 'Plan a Birthday Celebration'}
+                {editingEventId ? 'Edit Your Event' : 'Plan Your Celebration'}
               </Typography>
 
               <Typography
                 variant="body2"
                 sx={{ color: 'rgba(255,255,255,0.85)', mt: 0.5 }}
               >
-                Tell us about your celebration. You can update these details later.
+                Choose your occasion and tell us how you would like to celebrate.
               </Typography>
             </Box>
           </Box>
         </DialogTitle>
 
-        {/* Scrollable Form Content */}
         <DialogContent
           dividers
           sx={{
             p: { xs: 2, sm: 3 },
-            backgroundColor: '#f8faff',
+            backgroundColor: '#fff8fc',
           }}
         >
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -747,24 +910,42 @@ function CustomerEventsPage() {
               </Alert>
             )}
 
-            {/* Birthday Details */}
+            {/* Occasion and Person Details */}
             <Box sx={sectionSx}>
               <SectionHeading
-                icon={<Cake />}
-                title="Birthday Details"
-                description="Who are we celebrating?"
+                icon={<Celebration />}
+                title="Your Occasion"
+                description="First, tell us what you are celebrating."
               />
 
               <Box
                 sx={{
                   display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr' },
+                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
                   gap: 2,
                 }}
               >
                 <TextField
-                  label="Birthday Person's Name"
-                  placeholder="Enter the birthday person's name"
+                  label="Occasion"
+                  select
+                  fullWidth
+                  required
+                  value={selectedOccasion}
+                  onChange={(e) =>
+                    handleFieldChange('occasion', e.target.value)
+                  }
+                  sx={fieldSx}
+                >
+                  {occasionOptions.map((occasion) => (
+                    <MenuItem key={occasion.value} value={occasion.value}>
+                      {occasion.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <TextField
+                  label="Person's Name"
+                  placeholder="Enter the person's name"
                   fullWidth
                   required
                   value={formData.birthdayPersonName || ''}
@@ -774,18 +955,20 @@ function CustomerEventsPage() {
                   sx={fieldSx}
                 />
 
-                <TextField
-                  label="Age"
-                  placeholder="Age"
-                  type="number"
-                  fullWidth
-                  value={formData.age ?? ''}
-                  onChange={(e) => handleFieldChange('age', e.target.value)}
-                  slotProps={{
-                    htmlInput: { min: 0, max: 120 },
-                  }}
-                  sx={fieldSx}
-                />
+                {selectedOccasion === 'birthday' && (
+                  <TextField
+                    label="Age"
+                    placeholder="Age"
+                    type="number"
+                    fullWidth
+                    value={formData.age ?? ''}
+                    onChange={(e) => handleFieldChange('age', e.target.value)}
+                    slotProps={{
+                      htmlInput: { min: 0, max: 120 },
+                    }}
+                    sx={fieldSx}
+                  />
+                )}
               </Box>
             </Box>
 
@@ -882,8 +1065,8 @@ function CustomerEventsPage() {
             <Box sx={sectionSx}>
               <SectionHeading
                 icon={<Palette />}
-                title="Birthday Theme"
-                description="Choose an inspiration photo uploaded by event organisers."
+                title={`${selectedOccasionLabel} Themes`}
+                description={`Explore decoration inspiration created for your ${selectedOccasionLabel.toLowerCase()}.`}
               />
 
               {selectedThemePhoto ? (
@@ -895,7 +1078,7 @@ function CustomerEventsPage() {
                     alignItems: 'center',
                     p: 1.5,
                     borderRadius: 2.5,
-                    backgroundColor: '#eff6ff',
+                    backgroundColor: '#fff3f9',
                   }}
                 >
                   <Box
@@ -913,12 +1096,15 @@ function CustomerEventsPage() {
                   <Box>
                     <Chip
                       size="small"
-                      color="primary"
                       label="Theme selected"
-                      sx={{ mb: 1 }}
+                      sx={{
+                        mb: 1,
+                        color: '#92245f',
+                        backgroundColor: '#fce7f3',
+                      }}
                     />
 
-                    <Typography sx={{ fontWeight: 700 }}>
+                    <Typography sx={{ fontWeight: 700, color: '#542044' }}>
                       {selectedThemePhoto.title}
                     </Typography>
 
@@ -932,6 +1118,11 @@ function CustomerEventsPage() {
                         variant="outlined"
                         startIcon={<Palette />}
                         onClick={handleBrowseThemePhotos}
+                        sx={{
+                          borderColor: '#bd6b9e',
+                          color: '#92245f',
+                          textTransform: 'none',
+                        }}
                       >
                         Change Photo
                       </Button>
@@ -940,6 +1131,7 @@ function CustomerEventsPage() {
                         size="small"
                         color="error"
                         onClick={handleRemoveThemePhoto}
+                        sx={{ textTransform: 'none' }}
                       >
                         Remove
                       </Button>
@@ -950,16 +1142,16 @@ function CustomerEventsPage() {
                 <Box
                   sx={{
                     p: { xs: 2, sm: 3 },
-                    border: '1.5px dashed #93b4f5',
+                    border: '1.5px dashed #d99abc',
                     borderRadius: 2.5,
-                    backgroundColor: '#f8fbff',
+                    backgroundColor: '#fff8fc',
                     textAlign: 'center',
                   }}
                 >
-                  <Palette sx={{ fontSize: 36, color: '#2563eb', mb: 1 }} />
+                  <Palette sx={{ fontSize: 38, color: '#b83280', mb: 1 }} />
 
-                  <Typography sx={{ fontWeight: 700 }}>
-                    Find your birthday inspiration
+                  <Typography sx={{ fontWeight: 700, color: '#542044' }}>
+                    Find your {selectedOccasionLabel.toLowerCase()} inspiration
                   </Typography>
 
                   <Typography
@@ -967,16 +1159,23 @@ function CustomerEventsPage() {
                     color="text.secondary"
                     sx={{ mt: 0.5, mb: 2 }}
                   >
-                    Explore decoration and birthday theme photos from organisers.
+                    Browse decoration themes and photos uploaded by organisers.
                   </Typography>
 
                   <Button
                     variant="contained"
                     startIcon={<Palette />}
                     onClick={handleBrowseThemePhotos}
-                    sx={{ borderRadius: 2, px: 3 }}
+                    sx={{
+                      borderRadius: 2.5,
+                      px: 3,
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      background:
+                        'linear-gradient(110deg, #70245c, #c43d86, #ed7186)',
+                    }}
                   >
-                    Browse Theme Photos
+                    Browse {selectedOccasionLabel} Themes
                   </Button>
                 </Box>
               )}
@@ -1023,12 +1222,11 @@ function CustomerEventsPage() {
           </Box>
         </DialogContent>
 
-        {/* Fixed Footer */}
         <DialogActions
           sx={{
             px: { xs: 2, sm: 3 },
             py: 2,
-            borderTop: '1px solid #e5eaf3',
+            borderTop: '1px solid #f2dce9',
             backgroundColor: '#fff',
             justifyContent: 'space-between',
           }}
@@ -1038,14 +1236,14 @@ function CustomerEventsPage() {
             color="text.secondary"
             sx={{ display: { xs: 'none', sm: 'block' } }}
           >
-            You can save this event as a draft and publish it later.
+            Save your event as a draft and publish it when you're ready.
           </Typography>
 
           <Box sx={{ display: 'flex', gap: 1.5, ml: 'auto' }}>
             <Button
               onClick={handleCloseForm}
               disabled={saving}
-              sx={{ borderRadius: 2, fontWeight: 700 }}
+              sx={{ borderRadius: 2, fontWeight: 700, textTransform: 'none' }}
             >
               Cancel
             </Button>
@@ -1055,10 +1253,17 @@ function CustomerEventsPage() {
               onClick={handleSaveEvent}
               disabled={saving}
               sx={{
-                borderRadius: 2,
+                borderRadius: 2.5,
                 px: 3,
                 fontWeight: 700,
                 minWidth: 140,
+                textTransform: 'none',
+                background:
+                  'linear-gradient(110deg, #70245c, #c43d86, #ed7186)',
+                '&:hover': {
+                  background:
+                    'linear-gradient(110deg, #5b1b4a, #a92e72, #dc5c78)',
+                },
               }}
             >
               {saving ? (

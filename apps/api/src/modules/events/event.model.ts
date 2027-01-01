@@ -10,6 +10,22 @@ const eventSchema = new Schema(
       index: true,
     },
 
+    occasion: {
+      type: String,
+      enum: [
+        'birthday',
+        'wedding',
+        'engagement',
+        'anniversary',
+        'baby-shower',
+        'graduation',
+        'corporate-event',
+        'other',
+      ],
+      default: 'birthday',
+      index: true,
+    },
+
     birthdayPersonName: {
       type: String,
       trim: true,
@@ -98,7 +114,7 @@ const eventSchema = new Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 eventSchema.index({

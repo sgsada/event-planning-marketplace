@@ -1,21 +1,16 @@
 
 import {
   Box,
-  Drawer,
-  List,
-  ListItemButton,
-  ListItemText,
-  Toolbar,
-  Typography,
   Button,
+  Typography,
 } from '@mui/material';
 
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { logoutUser } from '../services/auth.service';
 
 const menuItems = [
-  { label: 'Dashboard', path: '/customer/dashboard' },
-  { label: 'My Events', path: '/customer/events' },
+  { label: 'Home', path: '/customer/home' },
+  { label: 'My Events', path: '/customer/my-events' },
   { label: 'Browse Themes', path: '/customer/themes' },
   { label: 'Browse Services', path: '/customer/services' },
   { label: 'My Enquiries', path: '/customer/enquiries' },
@@ -38,83 +33,160 @@ function CustomerLayout() {
   return (
     <Box
       sx={{
-        display: 'flex',
         minHeight: '100vh',
-        backgroundColor: '#f8fafc',
+        width: '100%',
+        background: '#FFF8F6',
       }}
     >
-      <Drawer
-        variant="permanent"
+      {/* Marketplace Header */}
+      <Box
         sx={{
-          width: 250,
-          flexShrink: 0,
-          '& .MuiDrawer-paper': {
-            width: 250,
-            boxSizing: 'border-box',
-            position: 'relative',
-          },
+          width: '100%',
+          background:
+            'linear-gradient(110deg, #7B2D62 0%, #B84278 48%, #EF806B 100%)',
+          color: '#ffffff',
         }}
       >
-        <Toolbar>
-          <Typography
-            variant="h6"
-            color="primary"
-            sx={{ fontWeight: 700 }}
+        <Box
+          sx={{
+            width: '100%',
+            boxSizing: 'border-box',
+            minHeight: 88,
+            px: { xs: 2, sm: 4, md: 6 },
+            py: 1.5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 2,
+          }}
+        >
+          <Box
+            onClick={() => navigate('/customer/home')}
+            sx={{ cursor: 'pointer' }}
           >
-            Event Marketplace
-          </Typography>
-        </Toolbar>
-
-        <List>
-          {menuItems.map((item) => (
-            <ListItemButton
-              key={item.path}
-              component={NavLink}
-              to={item.path}
+            <Typography
               sx={{
-                '&.active': {
-                  backgroundColor: '#DBEAFE',
-                  color: '#1D4ED8',
-                },
-                '&:hover': {
-                  backgroundColor: '#EFF6FF',
-                },
+                fontSize: { xs: 21, sm: 28 },
+                fontWeight: 800,
+                letterSpacing: '-0.8px',
+                color: '#ffffff',
               }}
             >
-              <ListItemText primary={item.label} />
-            </ListItemButton>
-          ))}
-        </List>
+              Event Marketplace
+            </Typography>
 
-        <Box sx={{ px: 2, mt: 'auto', mb: 2 }}>
+            <Typography
+              sx={{
+                fontSize: 11,
+                fontWeight: 500,
+                letterSpacing: 2,
+                color: '#FFE4EC',
+                mt: 0.3,
+              }}
+            >
+              MAKE EVERY CELEBRATION SPECIAL
+            </Typography>
+          </Box>
+
           <Button
-            variant="outlined"
-            color="error"
-            fullWidth
             onClick={handleLogout}
+            sx={{
+              color: '#8B315C',
+              backgroundColor: '#ffffff',
+              borderRadius: '30px',
+              px: 3,
+              py: 1,
+              fontWeight: 700,
+              textTransform: 'none',
+              flexShrink: 0,
+              '&:hover': {
+                backgroundColor: '#FFF0F5',
+              },
+            }}
           >
             Logout
           </Button>
         </Box>
-      </Drawer>
+      </Box>
 
-      <Box sx={{ flex: 1, minWidth: 0 }}>
+      {/* Navigation */}
+      <Box
+        component="nav"
+        sx={{
+          width: '100%',
+          backgroundColor: '#ffffff',
+          boxShadow: '0 3px 12px rgba(80, 35, 55, 0.06)',
+          position: 'sticky',
+          top: 0,
+          zIndex: 1100,
+        }}
+      >
         <Box
           sx={{
-            backgroundColor: '#ffffff',
-            borderBottom: '1px solid #e2e8f0',
-            px: 3,
-            py: 2,
+            display: 'flex',
+            alignItems: 'center',
+            px: { xs: 1, sm: 3, md: 5 },
+            gap: { xs: 0.5, md: 1 },
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': {
+              display: 'none',
+            },
           }}
         >
-          <Typography variant="h6">
-            Customer Portal
-          </Typography>
+          {menuItems.map((item) => (
+            <Button
+              key={item.path}
+              component={NavLink}
+              to={item.path}
+              end
+              sx={{
+                flexShrink: 0,
+                minWidth: 'auto',
+                px: { xs: 1.5, md: 2.5 },
+                py: 2,
+                my: 0.75,
+                borderRadius: '10px',
+                color: '#625466',
+                fontSize: { xs: 12, sm: 13 },
+                fontWeight: 650,
+                textTransform: 'none',
+                whiteSpace: 'nowrap',
+                '&.active': {
+                  color: '#ffffff',
+                  background:
+                    'linear-gradient(110deg, #A63D70, #E46E79)',
+                  boxShadow: '0 4px 10px rgba(166, 61, 112, 0.22)',
+                },
+                '&:hover': {
+                  backgroundColor: '#FFF0F5',
+                  color: '#A63D70',
+                },
+                '&.active:hover': {
+                  color: '#ffffff',
+                  background:
+                    'linear-gradient(110deg, #A63D70, #E46E79)',
+                },
+              }}
+            >
+              {item.label}
+            </Button>
+          ))}
         </Box>
+      </Box>
 
-        <Box sx={{ p: 3 }}>
-          <Outlet />
-        </Box>
+      {/* Page Content */}
+      <Box
+        component="main"
+        sx={{
+          width: '100%',
+          minHeight: 'calc(100vh - 150px)',
+          boxSizing: 'border-box',
+          px: { xs: 2, sm: 3, md: 5, lg: 6 },
+          py: { xs: 3, md: 4 },
+        }}
+      >
+        <Outlet />
       </Box>
     </Box>
   );

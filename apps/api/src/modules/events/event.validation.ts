@@ -1,7 +1,20 @@
 
 import { z } from 'zod';
 
+export const eventOccasions = [
+  'birthday',
+  'wedding',
+  'engagement',
+  'anniversary',
+  'baby-shower',
+  'graduation',
+  'corporate-event',
+  'other',
+] as const;
+
 export const createEventSchema = z.object({
+  occasion: z.enum(eventOccasions).optional(),
+
   birthdayPersonName: z.string().trim().max(100).optional(),
 
   age: z.number().int().min(0).max(120).optional(),

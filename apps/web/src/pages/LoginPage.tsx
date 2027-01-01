@@ -44,10 +44,7 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleChange = (
-    field: keyof LoginFormData,
-    value: string,
-  ) => {
+  const handleChange = (field: keyof LoginFormData, value: string) => {
     setFormData((previous) => ({
       ...previous,
       [field]: value,
@@ -73,18 +70,13 @@ function LoginPage() {
     }
 
     setErrors(newErrors);
-
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (
-    event: FormEvent<HTMLFormElement>,
-  ) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!validateForm()) {
-      return;
-    }
+    if (!validateForm()) return;
 
     try {
       setLoading(true);
@@ -98,7 +90,7 @@ function LoginPage() {
       const user = response.data.user;
 
       if (user.role === 'customer') {
-        navigate('/customer/events');
+        navigate('/customer/home');
       } else if (user.role === 'organizer') {
         navigate('/organizer/dashboard');
       } else {
@@ -113,9 +105,7 @@ function LoginPage() {
             'Login failed. Please check your credentials.',
         );
       } else {
-        setErrorMessage(
-          'Something went wrong. Please try again.',
-        );
+        setErrorMessage('Something went wrong. Please try again.');
       }
     } finally {
       setLoading(false);
@@ -124,73 +114,112 @@ function LoginPage() {
 
   const highlights = [
     {
-      icon: <EventAvailableIcon sx={{ fontSize: 32 }} />,
+      icon: <EventAvailableIcon sx={{ fontSize: 30 }} />,
       label: 'Find Events',
     },
     {
-      icon: <GroupsIcon sx={{ fontSize: 32 }} />,
+      icon: <GroupsIcon sx={{ fontSize: 30 }} />,
       label: 'Connect with Organizers',
     },
     {
-      icon: <VerifiedUserIcon sx={{ fontSize: 32 }} />,
+      icon: <VerifiedUserIcon sx={{ fontSize: 30 }} />,
       label: 'Book Securely',
     },
   ];
+
+  const fieldSx = {
+    '& .MuiOutlinedInput-root': {
+      borderRadius: 2.5,
+      backgroundColor: '#fff8fa',
+      '& fieldset': {
+        borderColor: '#ead5df',
+      },
+      '&:hover fieldset': {
+        borderColor: '#c45a88',
+      },
+      '&.Mui-focused fieldset': {
+        borderColor: '#a43c76',
+      },
+    },
+    '& .MuiInputLabel-root.Mui-focused': {
+      color: '#a43c76',
+    },
+  };
 
   return (
     <Box
       sx={{
         width: '100%',
         minHeight: 'calc(100dvh - 158px)',
-        position: 'relative',
         display: 'flex',
         alignItems: 'center',
+        position: 'relative',
+        overflow: 'hidden',
         backgroundImage: `
           linear-gradient(
-            90deg,
-            rgba(5, 22, 55, 0.88) 0%,
-            rgba(5, 22, 55, 0.58) 48%,
-            rgba(5, 22, 55, 0.30) 100%
+            105deg,
+            rgba(91, 35, 83, 0.91) 0%,
+            rgba(151, 48, 105, 0.76) 52%,
+            rgba(235, 111, 105, 0.55) 100%
           ),
           url("https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=2000&q=90")
         `,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         backgroundRepeat: 'no-repeat',
-        py: { xs: 4, md: 6 },
+        py: { xs: 5, md: 6 },
         px: { xs: 2, sm: 3, md: 5 },
       }}
     >
       <Box
         sx={{
           width: '100%',
-          maxWidth: 1500,
+          maxWidth: 1400,
           mx: 'auto',
           display: 'grid',
           gridTemplateColumns: {
             xs: '1fr',
-            md: '1fr 0.9fr',
+            md: '1.1fr 0.9fr',
           },
           alignItems: 'center',
-          gap: { xs: 5, md: 6 },
+          gap: { xs: 5, md: 7 },
         }}
       >
-        {/* Left promotional content */}
+        {/* LEFT SIDE */}
         <Box
           sx={{
-            color: '#ffffff',
+            color: '#fff',
             maxWidth: 650,
-            py: { xs: 2, md: 4 },
+            py: { xs: 1, md: 3 },
           }}
         >
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 1,
+              px: 2,
+              py: 1,
+              mb: 3,
+              borderRadius: 10,
+              backgroundColor: 'rgba(255,255,255,0.17)',
+              border: '1px solid rgba(255,255,255,0.35)',
+            }}
+          >
+            <CelebrationIcon sx={{ fontSize: 18 }} />
+            <Typography component="span" sx={{ fontSize: 13, fontWeight: 600 }}>
+              DISCOVER • CELEBRATE • ENJOY
+            </Typography>
+          </Box>
+
           <Typography
             component="h1"
             sx={{
               fontSize: {
-                xs: '2.3rem',
-                sm: '3rem',
-                md: '3.5rem',
-                lg: '4.2rem',
+                xs: 38,
+                sm: 50,
+                md: 60,
+                lg: 68,
               },
               lineHeight: 1.12,
               fontWeight: 800,
@@ -205,14 +234,14 @@ function LoginPage() {
             component="div"
             sx={{
               fontSize: {
-                xs: '2.7rem',
-                sm: '3.4rem',
-                md: '4rem',
-                lg: '4.5rem',
+                xs: 42,
+                sm: 54,
+                md: 66,
+                lg: 72,
               },
               lineHeight: 1.1,
               fontWeight: 800,
-              color: '#58b7ff',
+              color: '#ffb1c9',
               mb: 2.5,
               textShadow: '0 3px 12px rgba(0,0,0,0.2)',
             }}
@@ -222,10 +251,10 @@ function LoginPage() {
 
           <Box
             sx={{
-              width: 150,
+              width: 140,
               height: 5,
               borderRadius: 5,
-              backgroundColor: '#58b7ff',
+              background: 'linear-gradient(90deg, #f16b9c, #ffab8e)',
               mb: 3,
             }}
           />
@@ -233,24 +262,25 @@ function LoginPage() {
           <Typography
             component="p"
             sx={{
-              fontSize: { xs: '1rem', md: '1.2rem' },
-              lineHeight: 1.7,
+              fontSize: { xs: 16, md: 18 },
+              lineHeight: 1.8,
               maxWidth: 550,
               color: 'rgba(255,255,255,0.96)',
               mb: 4,
             }}
           >
-            Discover trusted event organizers, browse services
-            and book with confidence.
+            Discover beautiful decorations, explore creative event
+            themes and connect with professional event organisers
+            to bring your dream celebration to life.
           </Typography>
 
-          {/* Marketplace highlights */}
+          {/* HIGHLIGHTS */}
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
               gap: { xs: 1, sm: 2 },
-              maxWidth: 550,
+              maxWidth: 540,
             }}
           >
             {highlights.map((item) => (
@@ -269,9 +299,10 @@ function LoginPage() {
                   sx={{
                     width: { xs: 58, sm: 68 },
                     height: { xs: 58, sm: 68 },
-                    border: '1px solid rgba(255,255,255,0.9)',
+                    border: '1px solid rgba(255,255,255,0.75)',
                     borderRadius: '50%',
-                    backgroundColor: 'rgba(10, 100, 220, 0.55)',
+                    background:
+                      'linear-gradient(135deg, rgba(190,65,125,0.85), rgba(239,125,111,0.8))',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -286,6 +317,7 @@ function LoginPage() {
                     fontWeight: 700,
                     fontSize: { xs: 12, sm: 14 },
                     lineHeight: 1.4,
+                    color: '#fff',
                   }}
                 >
                   {item.label}
@@ -295,7 +327,7 @@ function LoginPage() {
           </Box>
         </Box>
 
-        {/* Login card */}
+        {/* RIGHT SIDE - LOGIN CARD */}
         <Box
           sx={{
             display: 'flex',
@@ -310,11 +342,11 @@ function LoginPage() {
               width: '100%',
               maxWidth: 420,
               p: { xs: 2.5, sm: 3, md: 3.5 },
-              borderRadius: 3,
-              backgroundColor: 'rgba(255,255,255,0.95)',
+              borderRadius: 3.5,
+              backgroundColor: 'rgba(255,255,255,0.97)',
               backdropFilter: 'blur(14px)',
-              border: '1px solid rgba(255,255,255,0.8)',
-              boxShadow: '0 20px 60px rgba(0, 20, 60, 0.25)',
+              border: '1px solid rgba(255,255,255,0.85)',
+              boxShadow: '0 20px 60px rgba(80,20,60,0.25)',
             }}
           >
             <Box
@@ -327,7 +359,7 @@ function LoginPage() {
                 gap: 2,
               }}
             >
-              {/* Brand logo and Login heading */}
+              {/* BRAND */}
               <Box sx={{ textAlign: 'center', mb: 0.5 }}>
                 <Box
                   sx={{
@@ -339,7 +371,7 @@ function LoginPage() {
                   }}
                 >
                   <CelebrationIcon
-                    sx={{ fontSize: 32, color: '#2563eb' }}
+                    sx={{ fontSize: 30, color: '#a43c76' }}
                   />
 
                   <Typography
@@ -347,7 +379,7 @@ function LoginPage() {
                     sx={{
                       fontSize: 19,
                       fontWeight: 800,
-                      color: '#2563eb',
+                      color: '#873268',
                     }}
                   >
                     Event Marketplace
@@ -357,9 +389,9 @@ function LoginPage() {
                 <Typography
                   component="h2"
                   sx={{
-                    fontSize: { xs: 24, sm: 28 },
+                    fontSize: { xs: 25, sm: 28 },
                     fontWeight: 800,
-                    color: '#10234b',
+                    color: '#49243f',
                     mb: 0.5,
                   }}
                 >
@@ -370,7 +402,7 @@ function LoginPage() {
                   component="p"
                   sx={{
                     fontSize: 13,
-                    color: '#667085',
+                    color: '#766474',
                   }}
                 >
                   Sign in to your Event Marketplace account
@@ -378,12 +410,12 @@ function LoginPage() {
               </Box>
 
               {errorMessage && (
-                <Alert severity="error">
+                <Alert severity="error" sx={{ borderRadius: 2 }}>
                   {errorMessage}
                 </Alert>
               )}
 
-              {/* Email */}
+              {/* EMAIL */}
               <TextField
                 label="Email Address"
                 type="email"
@@ -396,6 +428,7 @@ function LoginPage() {
                 fullWidth
                 required
                 size="small"
+                autoComplete="email"
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -405,15 +438,10 @@ function LoginPage() {
                     ),
                   },
                 }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                    backgroundColor: '#f3f6ff',
-                  },
-                }}
+                sx={fieldSx}
               />
 
-              {/* Password with show/hide icon */}
+              {/* PASSWORD */}
               <TextField
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
@@ -426,6 +454,7 @@ function LoginPage() {
                 fullWidth
                 required
                 size="small"
+                autoComplete="current-password"
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -436,6 +465,7 @@ function LoginPage() {
                     endAdornment: (
                       <InputAdornment position="end">
                         <IconButton
+                          type="button"
                           onClick={() =>
                             setShowPassword((previous) => !previous)
                           }
@@ -456,15 +486,10 @@ function LoginPage() {
                     ),
                   },
                 }}
-                sx={{
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: 2,
-                    backgroundColor: '#f3f6ff',
-                  },
-                }}
+                sx={fieldSx}
               />
 
-              {/* Forgot password */}
+              {/* FORGOT PASSWORD */}
               <Box
                 sx={{
                   display: 'flex',
@@ -477,15 +502,19 @@ function LoginPage() {
                   size="small"
                   sx={{
                     textTransform: 'none',
+                    color: '#a43c76',
                     fontWeight: 700,
                     fontSize: 12,
+                    '&:hover': {
+                      color: '#e36b83',
+                    },
                   }}
                 >
                   Forgot Password?
                 </Button>
               </Box>
 
-              {/* Submit */}
+              {/* SIGN IN */}
               <Button
                 type="submit"
                 variant="contained"
@@ -494,35 +523,42 @@ function LoginPage() {
                 disabled={loading}
                 endIcon={<ArrowForwardIcon />}
                 sx={{
-                  py: 1.2,
-                  borderRadius: 2,
+                  py: 1.3,
+                  borderRadius: 2.5,
                   textTransform: 'none',
                   fontSize: 15,
                   fontWeight: 700,
-                  background: 'linear-gradient(90deg, #1764e8, #0878f9)',
-                  boxShadow: '0 5px 14px rgba(23,100,232,0.25)',
+                  background:
+                    'linear-gradient(90deg, #96376f, #c64b83, #ed806f)',
+                  boxShadow: '0 5px 14px rgba(164,60,118,0.25)',
                   '&:hover': {
-                    background: 'linear-gradient(90deg, #1254ca, #0568dc)',
+                    background:
+                      'linear-gradient(90deg, #7e2c60, #ad3d73, #dc6c62)',
+                  },
+                  '&.Mui-disabled': {
+                    background: '#d9a5bd',
+                    color: '#fff',
                   },
                 }}
               >
                 {loading ? 'Signing In...' : 'Sign In'}
               </Button>
 
-              {/* Divider */}
+              {/* DIVIDER */}
               <Box
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 2,
-                  color: '#98a2b3',
+                  color: '#a99aa5',
+                  my: 0.5,
                 }}
               >
                 <Box
                   sx={{
                     flex: 1,
                     height: '1px',
-                    backgroundColor: '#dce2ed',
+                    backgroundColor: '#eadde4',
                   }}
                 />
 
@@ -534,12 +570,12 @@ function LoginPage() {
                   sx={{
                     flex: 1,
                     height: '1px',
-                    backgroundColor: '#dce2ed',
+                    backgroundColor: '#eadde4',
                   }}
                 />
               </Box>
 
-              {/* Registration link */}
+              {/* REGISTER LINK */}
               <Box
                 sx={{
                   display: 'flex',
@@ -553,7 +589,7 @@ function LoginPage() {
                   component="span"
                   sx={{
                     fontSize: 13,
-                    color: '#475467',
+                    color: '#675765',
                   }}
                 >
                   Don't have an account?
@@ -565,8 +601,12 @@ function LoginPage() {
                   to="/register"
                   sx={{
                     textTransform: 'none',
+                    color: '#a43c76',
                     fontWeight: 700,
                     fontSize: 13,
+                    '&:hover': {
+                      color: '#e36b83',
+                    },
                   }}
                 >
                   Create Account

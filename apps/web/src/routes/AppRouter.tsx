@@ -1,9 +1,10 @@
 
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import MainLayout from '../layouts/MainLayout';
+
 import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
@@ -31,6 +32,8 @@ import OrganizerBookingsPage from '../pages/organizer/OrganizerBookingsPage';
 import OrganizerPaymentsPage from '../pages/organizer/OrganizerPaymentsPage';
 
 import ProtectedRoute from './ProtectedRoute';
+
+// Marketplace homepage
 import ExploreEventsPage from '../pages/ExploreEventsPage';
 
 function AppRouter() {
@@ -40,13 +43,18 @@ function AppRouter() {
         {/* Public routes */}
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
-          <Route path="/events" element={<ExploreEventsPage />} />
+
+          <Route path="/home" element={<ExploreEventsPage />} />
+
           <Route path="/login" element={<LoginPage />} />
+
           <Route path="/register" element={<RegisterPage />} />
+
           <Route
             path="/forgot-password"
             element={<ForgotPasswordPage />}
           />
+
           <Route
             path="/reset-password"
             element={<ResetPasswordPage />}
@@ -56,34 +64,60 @@ function AppRouter() {
         {/* Customer routes */}
         <Route element={<ProtectedRoute allowedRole="customer" />}>
           <Route element={<CustomerLayout />}>
+            {/* Customer homepage */}
+            <Route
+              path="/customer/home"
+              element={<ExploreEventsPage />}
+            />
+
+            {/* Redirect old customer homepage URL */}
+            <Route
+              path="/customer/events"
+              element={<Navigate to="/customer/home" replace />}
+            />
+
+            {/* Customer's own events */}
+            <Route
+              path="/customer/my-events"
+              element={<CustomerEventsPage />}
+            />
+
+            {/* Customer dashboard */}
             <Route
               path="/customer/dashboard"
               element={<CustomerDashboardPage />}
             />
-            <Route
-              path="/customer/events"
-              element={<CustomerEventsPage />}
-            />
+
+            {/* Themes */}
             <Route
               path="/customer/themes"
               element={<CustomerThemesPage />}
             />
+
             <Route
               path="/customer/themes/:theme"
               element={<CustomerThemeGalleryPage />}
             />
+
+            {/* Services */}
             <Route
               path="/customer/services"
               element={<CustomerServicesPage />}
             />
+
+            {/* Enquiries */}
             <Route
               path="/customer/enquiries"
               element={<CustomerEnquiriesPage />}
             />
+
+            {/* Quotations */}
             <Route
               path="/customer/quotations"
               element={<CustomerQuotationsPage />}
             />
+
+            {/* Bookings */}
             <Route
               path="/customer/bookings"
               element={<CustomerBookingsPage />}
@@ -98,34 +132,42 @@ function AppRouter() {
               path="/organizer/dashboard"
               element={<OrganizerDashboardPage />}
             />
+
             <Route
               path="/organizer/profile"
               element={<OrganizerProfilePage />}
             />
+
             <Route
               path="/organizer/services"
               element={<OrganizerServicesPage />}
             />
+
             <Route
               path="/organizer/available-events"
               element={<OrganizerAvailableEventsPage />}
             />
+
             <Route
               path="/organizer/gallery"
               element={<OrganizerGalleryPage />}
             />
+
             <Route
               path="/organizer/enquiries"
               element={<OrganizerEnquiriesPage />}
             />
+
             <Route
               path="/organizer/quotations"
               element={<OrganizerQuotationsPage />}
             />
+
             <Route
               path="/organizer/payments"
               element={<OrganizerPaymentsPage />}
             />
+
             <Route
               path="/organizer/bookings"
               element={<OrganizerBookingsPage />}

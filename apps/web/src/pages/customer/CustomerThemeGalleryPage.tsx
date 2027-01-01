@@ -26,17 +26,39 @@ import {
   type CustomerShortlistItem,
 } from '../../services/organizer-gallery.service';
 
+import type { EventOccasion } from '../../services/event.service';
+
 interface GalleryNavigationState {
+  occasion?: EventOccasion;
   returnTo?: string;
   returnState?: unknown;
 }
+
+const occasionLabels: Record<EventOccasion, string> = {
+  birthday: 'Birthday',
+  wedding: 'Wedding',
+  engagement: 'Engagement',
+  anniversary: 'Anniversary',
+  'baby-shower': 'Baby Shower',
+  graduation: 'Graduation',
+  'corporate-event': 'Corporate Event',
+  other: 'Other Celebration',
+};
 
 function CustomerThemeGalleryPage() {
   const { theme } = useParams<{ theme: string }>();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const navigationState = location.state as GalleryNavigationState | null;
+  const navigationState =
+    (location.state as GalleryNavigationState | null) ?? null;
+
+  const selectedOccasion: EventOccasion =
+    navigationState?.occasion ?? 'birthday';
+
+  const occasionLabel =
+    occasionLabels[selectedOccasion] ?? 'Celebration';
+
   const returnTo = navigationState?.returnTo;
   const returnState = navigationState?.returnState;
 
@@ -53,6 +75,24 @@ function CustomerThemeGalleryPage() {
   const [updatingIds, setUpdatingIds] = useState<string[]>([]);
 
   const [showShortlistOnly, setShowShortlistOnly] = useState(false);
+
+  const formatThemeName = (value: string) =>
+    value
+      .split(/[\s-]+/)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+
+  const getOrganizerName = (item: OrganizerGalleryItem) => {
+    if (typeof item.organizerId === 'object') {
+      return (
+        item.organizerId.businessName ||
+        item.organizerId.name ||
+        'Event Organizer'
+      );
+    }
+
+    return 'Event Organizer';
+  };
 
   const loadShortlist = async () => {
     try {
@@ -87,7 +127,7 @@ function CustomerThemeGalleryPage() {
   useEffect(() => {
     const loadGallery = async () => {
       if (!theme) {
-        setError('Birthday theme not found');
+        setError(`${occasionLabel} theme not found`);
         setLoading(false);
         return;
       }
@@ -102,7 +142,7 @@ function CustomerThemeGalleryPage() {
         setError(
           err instanceof Error
             ? err.message
-            : 'Unable to load birthday theme gallery',
+            : `Unable to load ${occasionLabel.toLowerCase()} theme gallery`,
         );
       } finally {
         setLoading(false);
@@ -110,35 +150,27 @@ function CustomerThemeGalleryPage() {
     };
 
     void loadGallery();
-  }, [theme]);
+  }, [theme, occasionLabel]);
 
   useEffect(() => {
     void loadShortlist();
   }, []);
 
-  const formatThemeName = (value: string) =>
-    value
-      .split(/[\s-]+/)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
-
-  const getOrganizerName = (item: OrganizerGalleryItem) => {
-    if (typeof item.organizerId === 'object') {
-      return (
-        item.organizerId.businessName ||
-        item.organizerId.name ||
-        'Event Organizer'
-      );
-    }
-
-    return 'Event Organizer';
-  };
-
   const handleBack = () => {
     if (returnTo) {
-      navigate(-1);
+      navigate(returnTo, {
+        state: {
+          ...navigationState,
+          returnState,
+          occasion: selectedOccasion,
+        },
+      });
     } else {
-      navigate('/customer/themes');
+      navigate('/customer/themes', {
+        state: {
+          occasion: selectedOccasion,
+        },
+      });
     }
   };
 
@@ -196,7 +228,7 @@ function CustomerThemeGalleryPage() {
       return;
     }
 
-    navigate(returnTo || '/customer/events', {
+    navigate(returnTo || '/customer/my-events', {
       state: {
         selectedThemePhoto: {
           _id: item._id,
@@ -205,6 +237,7 @@ function CustomerThemeGalleryPage() {
           theme: item.theme || theme || '',
         },
         returnState,
+        occasion: selectedOccasion,
       },
     });
   };
@@ -212,31 +245,51 @@ function CustomerThemeGalleryPage() {
   const visibleGallery = showShortlistOnly ? shortlist : gallery;
 
   return (
-    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+    <Box sx={{ width: '100%', p: { xs: 1, sm: 2, md: 3 } }}>
       <Button
         startIcon={<ArrowBackIcon />}
         onClick={handleBack}
-        sx={{ mb: 2 }}
+        sx={{ mb: 2, color: '#92245f' }}
       >
         Back
       </Button>
 
-      <Typography
-        component="h1"
-        variant="h4"
-        sx={{ fontWeight: 700, mb: 1 }}
+      {/* Gallery Heading */}
+      <Box
+        sx={{
+          p: { xs: 3, sm: 4 },
+          mb: 3,
+          borderRadius: 3,
+          color: '#fff',
+          background:
+            'linear-gradient(115deg, #542044 0%, #a52b70 55%, #ed7186 100%)',
+        }}
       >
-        {showShortlistOnly
-          ? 'My Shortlisted Photos'
-          : `${theme ? formatThemeName(theme) : 'Birthday'} Gallery`}
-      </Typography>
+        <Typography
+          variant="overline"
+          sx={{ fontWeight: 700, letterSpacing: 1.5 }}
+        >
+          {occasionLabel} Inspiration
+        </Typography>
 
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        {showShortlistOnly
-          ? 'All your saved birthday theme photos, across every theme.'
-          : 'Explore birthday decoration photos and videos shared by our event organisers. Shortlist your favourite photos and select one for your event.'}
-      </Typography>
+        <Typography
+          component="h1"
+          variant="h4"
+          sx={{ fontWeight: 800, mb: 1 }}
+        >
+          {showShortlistOnly
+            ? 'My Shortlisted Photos'
+            : `${theme ? formatThemeName(theme) : occasionLabel} Gallery`}
+        </Typography>
 
+        <Typography sx={{ color: 'rgba(255,255,255,0.9)' }}>
+          {showShortlistOnly
+            ? `All your saved ${occasionLabel.toLowerCase()} decoration photos across every theme.`
+            : `Explore ${occasionLabel.toLowerCase()} decoration photos and videos shared by our event organisers. Shortlist your favourite photos and select one for your event.`}
+        </Typography>
+      </Box>
+
+      {/* Shortlist Controls */}
       <Box
         sx={{
           display: 'flex',
@@ -296,8 +349,8 @@ function CustomerThemeGalleryPage() {
 
             <Typography color="text.secondary" sx={{ mt: 1 }}>
               {showShortlistOnly
-                ? 'Browse birthday themes and shortlist photos to see them here.'
-                : 'There are currently no active photos or videos for this birthday theme.'}
+                ? `Browse ${occasionLabel.toLowerCase()} themes and shortlist photos to see them here.`
+                : `There are currently no active photos or videos for this ${occasionLabel.toLowerCase()} theme.`}
             </Typography>
 
             {showShortlistOnly && (
@@ -317,9 +370,9 @@ function CustomerThemeGalleryPage() {
             display: 'grid',
             gridTemplateColumns: {
               xs: '1fr',
-              sm: 'repeat(2, 1fr)',
-              md: 'repeat(3, 1fr)',
-              lg: 'repeat(4, 1fr)',
+              sm: 'repeat(2, minmax(0, 1fr))',
+              md: 'repeat(3, minmax(0, 1fr))',
+              lg: 'repeat(4, minmax(0, 1fr))',
             },
             gap: 3,
           }}
@@ -408,7 +461,7 @@ function CustomerThemeGalleryPage() {
                     variant="caption"
                     color="text.secondary"
                   >
-                    Photo
+                    {isImage ? 'Photo' : 'Video'}
                   </Typography>
 
                   <Box
@@ -443,6 +496,7 @@ function CustomerThemeGalleryPage() {
                     <Button
                       variant="contained"
                       onClick={() => handleSelectPhoto(item)}
+                      disabled={!isImage}
                       fullWidth
                     >
                       Select This Photo

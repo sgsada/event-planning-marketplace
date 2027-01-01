@@ -1,6 +1,53 @@
 
-import { Box, Button, Card, CardContent, Chip, Container, Typography } from '@mui/material';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import {
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Container,
+  Typography,
+  InputAdornment,
+  TextField,
+} from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import { useNavigate } from 'react-router-dom';
+
+const heroSlides = [
+  {
+    title: 'Explore Events for Every Occasion',
+    description:
+      'Discover party ideas, decorations and event services to make your special moments unforgettable.',
+    label: 'DISCOVER • CELEBRATE • ENJOY',
+    image:
+      'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=1800',
+  },
+  {
+    title: 'Make Every Birthday Magical',
+    description:
+      'Find beautiful balloon decorations, creative themes and unforgettable birthday setups.',
+    label: 'BIRTHDAYS • BALLOONS • MEMORIES',
+    image:
+      'https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=1800',
+  },
+  {
+    title: 'Celebrate Your Special Moments',
+    description:
+      'Discover stunning decorations and talented event professionals for every celebration.',
+    label: 'YOUR CELEBRATION STARTS HERE',
+    image:
+      'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=1800',
+  },
+  {
+    title: 'Create a Celebration to Remember',
+    description:
+      'Explore inspiring event setups and find the perfect style for your next occasion.',
+    label: 'IMAGINE • PLAN • CELEBRATE',
+    image:
+      'https://images.unsplash.com/photo-1511578314322-379afb476865?w=1800',
+  },
+];
 
 const eventCategories = [
   {
@@ -49,7 +96,7 @@ const birthdayServices = [
   {
     title: 'DJs and Music',
     description: 'Music and entertainment to keep the party alive.',
-    image: 'https://images.unsplash.com/photo-1571266028243-d220c9c3b7e5?w=700',
+    image: 'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=700',
   },
   {
     title: 'Cartoon Mascots',
@@ -101,36 +148,139 @@ const inspirationImages = [
 ];
 
 function ExploreEventsPage() {
+  const navigate = useNavigate();
+
+  const [search, setSearch] = useState('');
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  useEffect(() => {
+    const slideInterval = window.setInterval(() => {
+      setActiveSlide((current) => (current + 1) % heroSlides.length);
+    }, 5000);
+
+    return () => window.clearInterval(slideInterval);
+  }, []);
+
+  const handlePreviousSlide = () => {
+    setActiveSlide((current) =>
+      current === 0 ? heroSlides.length - 1 : current - 1,
+    );
+  };
+
+  const handleNextSlide = () => {
+    setActiveSlide((current) => (current + 1) % heroSlides.length);
+  };
+
+  const handlePlanEvent = () => {
+    navigate('/customer/my-events', {
+      state: { openCreateEvent: true },
+    });
+  };
+
+  const handleSearch = () => {
+    document
+      .getElementById('event-categories')
+      ?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const filteredCategories = eventCategories.filter((item) =>
+    `${item.title} ${item.description}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  const filteredServices = birthdayServices.filter((item) =>
+    `${item.title} ${item.description}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  const filteredVenues = venueTypes.filter((item) =>
+    `${item.title} ${item.description}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  const filteredInspirations = inspirationImages.filter((item) =>
+    item.title.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  const imageCard = (
+    item: { title: string; description?: string; image: string },
+  ) => (
+    <Card
+      key={item.title}
+      sx={{
+        borderRadius: 3,
+        overflow: 'hidden',
+        transition: '0.25s',
+        '&:hover': {
+          transform: 'translateY(-5px)',
+          boxShadow: 5,
+        },
+      }}
+    >
+      <Box
+        component="img"
+        src={item.image}
+        alt={item.title}
+        sx={{
+          width: '100%',
+          height: 190,
+          objectFit: 'cover',
+          display: 'block',
+        }}
+      />
+      <CardContent>
+        <Typography
+          component="h3"
+          sx={{ fontSize: '1.2rem', fontWeight: 700, mb: 1 }}
+        >
+          {item.title}
+        </Typography>
+
+        {item.description && (
+          <Typography component="p" variant="body2" color="text.secondary">
+            {item.description}
+          </Typography>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const currentSlide = heroSlides[activeSlide];
+
   return (
     <Box>
-      {/* Hero section */}
+      {/* Hero image slider */}
       <Box
         sx={{
-          minHeight: { xs: 380, md: 480 },
+          minHeight: { xs: 480, md: 560 },
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
-          backgroundImage:
-            'linear-gradient(90deg, rgba(20,15,35,0.85), rgba(20,15,35,0.25)), url(https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=1800)',
+          overflow: 'hidden',
+          color: '#fff',
+          backgroundImage: `linear-gradient(90deg, rgba(20,15,35,0.88), rgba(20,15,35,0.35)), url("${currentSlide.image}")`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
-          color: '#ffffff',
+          transition: 'background-image 0.6s ease-in-out',
         }}
       >
         <Container maxWidth="lg">
-          <Box sx={{ maxWidth: 650, py: 8 }}>
+          <Box sx={{ maxWidth: 680, py: 8 }}>
             <Chip
-              label="DISCOVER • CELEBRATE • ENJOY"
+              label={currentSlide.label}
+              variant="outlined"
               sx={{
                 mb: 2,
-                color: '#ffffff',
-                borderColor: '#ffffff',
+                color: '#fff',
+                borderColor: '#fff',
                 backgroundColor: 'rgba(255,255,255,0.15)',
               }}
-              variant="outlined"
             />
 
             <Typography
-              variant="h2"
               component="h1"
               sx={{
                 fontWeight: 800,
@@ -139,50 +289,211 @@ function ExploreEventsPage() {
                 mb: 2,
               }}
             >
-              Explore Events for Every Occasion
+              {currentSlide.title}
             </Typography>
 
             <Typography
-              component="p"
               sx={{
                 fontSize: { xs: '1rem', md: '1.2rem' },
                 mb: 3,
-                color: '#f3f0f7',
+                maxWidth: 600,
               }}
             >
-              Discover party ideas, decorations and event services to make your
-              special moments unforgettable.
+              {currentSlide.description}
             </Typography>
+
+            {/* Search bar */}
+            <Box
+              sx={{
+                display: 'flex',
+                flexDirection: { xs: 'column', sm: 'row' },
+                gap: 1.5,
+                maxWidth: 650,
+                alignItems: 'stretch',
+              }}
+            >
+              <TextField
+                fullWidth
+                value={search}
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  setSearch(event.target.value)
+                }
+                placeholder="Search birthdays, balloon decorations, themes..."
+                aria-label="Search events and decorations"
+                size="medium"
+                sx={{
+                  flex: 1,
+                  '& .MuiOutlinedInput-root': {
+                    minHeight: 56,
+                    borderRadius: 2,
+                    backgroundColor: '#ffffff',
+                    color: '#392438',
+                    fontSize: 15,
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.18)',
+                    '& fieldset': {
+                      border: '2px solid #D66A9B',
+                    },
+                    '&:hover fieldset': {
+                      borderColor: '#A63D70',
+                      borderWidth: 2,
+                    },
+                    '&.Mui-focused fieldset': {
+                      borderColor: '#F28BAA',
+                      borderWidth: 2,
+                    },
+                  },
+                  '& .MuiOutlinedInput-input::placeholder': {
+                    color: '#756575',
+                    opacity: 1,
+                  },
+                }}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon sx={{ color: '#A63D70', fontSize: 25 }} />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+
+              <Button
+                variant="contained"
+                onClick={handleSearch}
+                startIcon={<SearchIcon />}
+                sx={{
+                  minHeight: 56,
+                  borderRadius: 2,
+                  background:
+                    'linear-gradient(110deg, #A63D70, #E46E79)',
+                  px: 3.5,
+                  fontWeight: 700,
+                  textTransform: 'none',
+                  boxShadow: '0 4px 14px rgba(80,20,60,0.2)',
+                  '&:hover': {
+                    background:
+                      'linear-gradient(110deg, #842B59, #CF586C)',
+                  },
+                }}
+              >
+                Search
+              </Button>
+            </Box>
 
             <Button
               variant="contained"
               size="large"
-              component={Link}
-              to="/register"
+              onClick={handlePlanEvent}
               sx={{
+                mt: 3,
                 backgroundColor: '#e85d9e',
                 px: 4,
                 py: 1.4,
+                fontWeight: 700,
                 '&:hover': { backgroundColor: '#d44889' },
               }}
             >
-              Get Started
+              ✨ Plan Your Event
             </Button>
           </Box>
         </Container>
+
+        {/* Previous slide */}
+        <Button
+          onClick={handlePreviousSlide}
+          aria-label="Previous slide"
+          sx={{
+            position: 'absolute',
+            left: { xs: 10, md: 24 },
+            top: '50%',
+            transform: 'translateY(-50%)',
+            minWidth: 42,
+            width: 42,
+            height: 42,
+            borderRadius: '50%',
+            color: '#fff',
+            backgroundColor: 'rgba(0,0,0,0.4)',
+            fontSize: 25,
+            '&:hover': {
+              backgroundColor: 'rgba(0,0,0,0.7)',
+            },
+          }}
+        >
+          ‹
+        </Button>
+
+        {/* Next slide */}
+        <Button
+          onClick={handleNextSlide}
+          aria-label="Next slide"
+          sx={{
+            position: 'absolute',
+            right: { xs: 10, md: 24 },
+            top: '50%',
+            transform: 'translateY(-50%)',
+            minWidth: 42,
+            width: 42,
+            height: 42,
+            borderRadius: '50%',
+            color: '#fff',
+            backgroundColor: 'rgba(0,0,0,0.4)',
+            fontSize: 25,
+            '&:hover': {
+              backgroundColor: 'rgba(0,0,0,0.7)',
+            },
+          }}
+        >
+          ›
+        </Button>
+
+        {/* Slide indicators */}
+        <Box
+          sx={{
+            position: 'absolute',
+            bottom: 22,
+            left: 0,
+            right: 0,
+            display: 'flex',
+            justifyContent: 'center',
+            gap: 1.2,
+          }}
+        >
+          {heroSlides.map((slide, index) => (
+            <Box
+              key={slide.title}
+              component="button"
+              type="button"
+              aria-label={`Go to slide ${index + 1}`}
+              aria-current={activeSlide === index ? 'true' : undefined}
+              onClick={() => setActiveSlide(index)}
+              sx={{
+                width: activeSlide === index ? 28 : 10,
+                height: 10,
+                border: 0,
+                borderRadius: 10,
+                padding: 0,
+                cursor: 'pointer',
+                backgroundColor:
+                  activeSlide === index ? '#e85d9e' : 'rgba(255,255,255,0.7)',
+                transition: 'all 0.25s ease',
+              }}
+            />
+          ))}
+        </Box>
       </Box>
 
       <Container maxWidth="lg" sx={{ py: { xs: 5, md: 8 } }}>
         {/* Event categories */}
-        <Box sx={{ mb: 8 }}>
+        <Box id="event-categories" sx={{ mb: 8 }}>
           <Typography
             component="h2"
-            sx={{ fontSize: { xs: '1.7rem', md: '2.2rem' }, fontWeight: 700, mb: 1 }}
+            sx={{ fontSize: '2rem', fontWeight: 700, mb: 1 }}
           >
             Find Events for Every Occasion
           </Typography>
 
-          <Typography component="p" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
             Whatever you are celebrating, discover ideas for your event.
           </Typography>
 
@@ -197,32 +508,7 @@ function ExploreEventsPage() {
               gap: 3,
             }}
           >
-            {eventCategories.map((event) => (
-              <Card
-                key={event.title}
-                sx={{
-                  borderRadius: 3,
-                  overflow: 'hidden',
-                  transition: '0.25s',
-                  '&:hover': { transform: 'translateY(-5px)', boxShadow: 5 },
-                }}
-              >
-                <Box
-                  component="img"
-                  src={event.image}
-                  alt={event.title}
-                  sx={{ width: '100%', height: 190, objectFit: 'cover', display: 'block' }}
-                />
-                <CardContent>
-                  <Typography component="h3" sx={{ fontSize: '1.2rem', fontWeight: 700, mb: 1 }}>
-                    {event.title}
-                  </Typography>
-                  <Typography component="p" variant="body2" color="text.secondary">
-                    {event.description}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
+            {filteredCategories.map(imageCard)}
           </Box>
         </Box>
 
@@ -230,12 +516,12 @@ function ExploreEventsPage() {
         <Box sx={{ mb: 8 }}>
           <Typography
             component="h2"
-            sx={{ fontSize: { xs: '1.7rem', md: '2.2rem' }, fontWeight: 700, mb: 1 }}
+            sx={{ fontSize: '2rem', fontWeight: 700, mb: 1 }}
           >
             Birthday Party Services
           </Typography>
 
-          <Typography component="p" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
             Find everything you need to plan an amazing birthday party.
           </Typography>
 
@@ -250,32 +536,7 @@ function ExploreEventsPage() {
               gap: 3,
             }}
           >
-            {birthdayServices.map((service) => (
-              <Card
-                key={service.title}
-                sx={{
-                  borderRadius: 3,
-                  overflow: 'hidden',
-                  transition: '0.25s',
-                  '&:hover': { transform: 'translateY(-5px)', boxShadow: 5 },
-                }}
-              >
-                <Box
-                  component="img"
-                  src={service.image}
-                  alt={service.title}
-                  sx={{ width: '100%', height: 190, objectFit: 'cover', display: 'block' }}
-                />
-                <CardContent>
-                  <Typography component="h3" sx={{ fontSize: '1.2rem', fontWeight: 700, mb: 1 }}>
-                    {service.title}
-                  </Typography>
-                  <Typography component="p" variant="body2" color="text.secondary">
-                    {service.description}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
+            {filteredServices.map(imageCard)}
           </Box>
         </Box>
 
@@ -283,14 +544,13 @@ function ExploreEventsPage() {
         <Box sx={{ mb: 8 }}>
           <Typography
             component="h2"
-            sx={{ fontSize: { xs: '1.7rem', md: '2.2rem' }, fontWeight: 700, mb: 1 }}
+            sx={{ fontSize: '2rem', fontWeight: 700, mb: 1 }}
           >
             Birthday Decorations by Venue
           </Typography>
 
-          <Typography component="p" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
             Choose the perfect decoration setup for your celebration location.
-            Corporate venues can also have customised balloon decorations.
           </Typography>
 
           <Box
@@ -304,24 +564,7 @@ function ExploreEventsPage() {
               gap: 3,
             }}
           >
-            {venueTypes.map((venue) => (
-              <Card key={venue.title} sx={{ borderRadius: 3, overflow: 'hidden' }}>
-                <Box
-                  component="img"
-                  src={venue.image}
-                  alt={venue.title}
-                  sx={{ width: '100%', height: 180, objectFit: 'cover', display: 'block' }}
-                />
-                <CardContent>
-                  <Typography component="h3" sx={{ fontSize: '1.2rem', fontWeight: 700, mb: 1 }}>
-                    {venue.title}
-                  </Typography>
-                  <Typography component="p" variant="body2" color="text.secondary">
-                    {venue.description}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
+            {filteredVenues.map(imageCard)}
           </Box>
         </Box>
 
@@ -329,12 +572,12 @@ function ExploreEventsPage() {
         <Box sx={{ mb: 8 }}>
           <Typography
             component="h2"
-            sx={{ fontSize: { xs: '1.7rem', md: '2.2rem' }, fontWeight: 700, mb: 1 }}
+            sx={{ fontSize: '2rem', fontWeight: 700, mb: 1 }}
           >
             Decoration Inspiration Gallery
           </Typography>
 
-          <Typography component="p" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
             Get inspired by different celebration styles and decoration ideas.
           </Typography>
 
@@ -349,7 +592,7 @@ function ExploreEventsPage() {
               gap: 2,
             }}
           >
-            {inspirationImages.map((item) => (
+            {filteredInspirations.map((item) => (
               <Box
                 key={item.title}
                 sx={{
@@ -379,10 +622,11 @@ function ExploreEventsPage() {
                     display: 'flex',
                     alignItems: 'flex-end',
                     p: 2,
-                    background: 'linear-gradient(transparent, rgba(0,0,0,0.7))',
+                    background:
+                      'linear-gradient(transparent, rgba(0,0,0,0.7))',
                   }}
                 >
-                  <Typography component="p" sx={{ color: '#ffffff', fontWeight: 700 }}>
+                  <Typography sx={{ color: '#fff', fontWeight: 700 }}>
                     {item.title}
                   </Typography>
                 </Box>
@@ -391,7 +635,7 @@ function ExploreEventsPage() {
           </Box>
         </Box>
 
-        {/* Register call to action */}
+        {/* Bottom call to action */}
         <Box
           sx={{
             backgroundColor: '#fff0f6',
@@ -403,45 +647,26 @@ function ExploreEventsPage() {
         >
           <Typography
             component="h2"
-            sx={{ fontSize: { xs: '1.7rem', md: '2.2rem' }, fontWeight: 700, mb: 2 }}
+            sx={{ fontSize: '2rem', fontWeight: 700, mb: 2 }}
           >
             Ready to Plan Your Celebration?
           </Typography>
 
-          <Typography component="p" color="text.secondary" sx={{ mb: 3 }}>
-            Create an account to contact organisers, request quotations and plan
-            your event.
+          <Typography color="text.secondary" sx={{ mb: 3 }}>
+            Start planning your celebration and find the right decorations.
           </Typography>
 
-          <Box
+          <Button
+            variant="contained"
+            size="large"
+            onClick={handlePlanEvent}
             sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              gap: 2,
-              justifyContent: 'center',
-              alignItems: 'center',
+              backgroundColor: '#e85d9e',
+              '&:hover': { backgroundColor: '#d44889' },
             }}
           >
-            <Button
-              variant="contained"
-              size="large"
-              component={Link}
-              to="/register"
-              sx={{ backgroundColor: '#e85d9e', '&:hover': { backgroundColor: '#d44889' } }}
-            >
-              Create Account
-            </Button>
-
-            <Button
-              variant="outlined"
-              size="large"
-              component={Link}
-              to="/login"
-              sx={{ borderColor: '#e85d9e', color: '#d44889' }}
-            >
-              Login
-            </Button>
-          </Box>
+            ✨ Plan Your Event
+          </Button>
         </Box>
       </Container>
     </Box>

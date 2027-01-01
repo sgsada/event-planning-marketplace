@@ -65,6 +65,10 @@ const initialForm: RegistrationFormData = {
   confirmPassword: '',
 };
 
+const plum = '#843568';
+const pink = '#c34f83';
+const coral = '#ed806d';
+
 function RegisterPage() {
   const navigate = useNavigate();
 
@@ -211,15 +215,15 @@ function RegisterPage() {
 
   const highlights = [
     {
-      icon: <EventAvailableIcon sx={{ fontSize: 32 }} />,
+      icon: <EventAvailableIcon sx={{ fontSize: 30 }} />,
       label: 'Find Events',
     },
     {
-      icon: <GroupsIcon sx={{ fontSize: 32 }} />,
+      icon: <GroupsIcon sx={{ fontSize: 30 }} />,
       label: 'Connect with Organizers',
     },
     {
-      icon: <VerifiedUserIcon sx={{ fontSize: 32 }} />,
+      icon: <VerifiedUserIcon sx={{ fontSize: 30 }} />,
       label: 'Create Your Celebration',
     },
   ];
@@ -227,7 +231,19 @@ function RegisterPage() {
   const fieldSx = {
     '& .MuiOutlinedInput-root': {
       borderRadius: 2,
-      backgroundColor: '#f3f6ff',
+      backgroundColor: '#fff7f8',
+      '& fieldset': {
+        borderColor: '#ead5df',
+      },
+      '&:hover fieldset': {
+        borderColor: pink,
+      },
+      '&.Mui-focused fieldset': {
+        borderColor: plum,
+      },
+    },
+    '& .MuiInputLabel-root.Mui-focused': {
+      color: plum,
     },
   };
 
@@ -239,12 +255,13 @@ function RegisterPage() {
         position: 'relative',
         display: 'flex',
         alignItems: 'center',
+        overflow: 'hidden',
         backgroundImage: `
           linear-gradient(
-            90deg,
-            rgba(5, 22, 55, 0.88) 0%,
-            rgba(5, 22, 55, 0.58) 48%,
-            rgba(5, 22, 55, 0.30) 100%
+            100deg,
+            rgba(66, 25, 62, 0.91) 0%,
+            rgba(119, 43, 91, 0.76) 50%,
+            rgba(190, 75, 105, 0.48) 100%
           ),
           url("https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=2000&q=90")
         `,
@@ -269,7 +286,7 @@ function RegisterPage() {
           gap: { xs: 4, md: 6 },
         }}
       >
-        {/* Left promotional content */}
+        {/* LEFT PROMOTIONAL CONTENT */}
         <Box
           sx={{
             color: '#ffffff',
@@ -277,6 +294,25 @@ function RegisterPage() {
             py: { xs: 2, md: 4 },
           }}
         >
+          <Box
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 1,
+              px: 2,
+              py: 1,
+              mb: 3,
+              borderRadius: 10,
+              border: '1px solid rgba(255,255,255,0.45)',
+              backgroundColor: 'rgba(255,255,255,0.13)',
+            }}
+          >
+            <CelebrationIcon sx={{ fontSize: 18 }} />
+            <Typography component="span" sx={{ fontSize: 13, fontWeight: 600 }}>
+              MAKE EVERY CELEBRATION SPECIAL
+            </Typography>
+          </Box>
+
           <Typography
             component="h1"
             sx={{
@@ -306,7 +342,7 @@ function RegisterPage() {
               },
               lineHeight: 1.1,
               fontWeight: 800,
-              color: '#58b7ff',
+              color: '#ffb4c9',
               mb: 2.5,
               textShadow: '0 3px 12px rgba(0,0,0,0.2)',
             }}
@@ -319,7 +355,7 @@ function RegisterPage() {
               width: 150,
               height: 5,
               borderRadius: 5,
-              backgroundColor: '#58b7ff',
+              background: `linear-gradient(90deg, ${pink}, ${coral})`,
               mb: 3,
             }}
           />
@@ -334,10 +370,12 @@ function RegisterPage() {
               mb: 4,
             }}
           >
-            Discover trusted event organizers, browse services
-            and book with confidence.
+            Discover beautiful decorations, explore creative event
+            themes and connect with professional event organisers
+            to bring your dream celebration to life.
           </Typography>
 
+          {/* MARKETPLACE HIGHLIGHTS */}
           <Box
             sx={{
               display: 'grid',
@@ -362,12 +400,13 @@ function RegisterPage() {
                   sx={{
                     width: { xs: 58, sm: 68 },
                     height: { xs: 58, sm: 68 },
-                    border: '1px solid rgba(255,255,255,0.9)',
+                    border: '1px solid rgba(255,255,255,0.8)',
                     borderRadius: '50%',
-                    backgroundColor: 'rgba(10, 100, 220, 0.55)',
+                    background: 'linear-gradient(135deg, #a63d78, #ed806d)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    boxShadow: '0 8px 22px rgba(0,0,0,0.15)',
                   }}
                 >
                   {item.icon}
@@ -379,6 +418,7 @@ function RegisterPage() {
                     fontWeight: 700,
                     fontSize: { xs: 12, sm: 14 },
                     lineHeight: 1.4,
+                    color: '#fff',
                   }}
                 >
                   {item.label}
@@ -388,7 +428,7 @@ function RegisterPage() {
           </Box>
         </Box>
 
-        {/* Registration card */}
+        {/* REGISTRATION CARD */}
         <Box
           sx={{
             display: 'flex',
@@ -403,11 +443,11 @@ function RegisterPage() {
               width: '100%',
               maxWidth: 460,
               p: { xs: 2.5, sm: 3, md: 3.5 },
-              borderRadius: 3,
-              backgroundColor: 'rgba(255,255,255,0.95)',
+              borderRadius: 3.5,
+              backgroundColor: 'rgba(255,255,255,0.97)',
               backdropFilter: 'blur(14px)',
-              border: '1px solid rgba(255,255,255,0.8)',
-              boxShadow: '0 20px 60px rgba(0, 20, 60, 0.25)',
+              border: '1px solid rgba(255,255,255,0.85)',
+              boxShadow: '0 20px 60px rgba(55,15,45,0.28)',
             }}
           >
             <Box
@@ -420,7 +460,7 @@ function RegisterPage() {
                 gap: 1.5,
               }}
             >
-              {/* Brand logo and heading */}
+              {/* BRAND AND HEADING */}
               <Box sx={{ textAlign: 'center', mb: 0.5 }}>
                 <Box
                   sx={{
@@ -432,7 +472,7 @@ function RegisterPage() {
                   }}
                 >
                   <CelebrationIcon
-                    sx={{ fontSize: 32, color: '#2563eb' }}
+                    sx={{ fontSize: 32, color: pink }}
                   />
 
                   <Typography
@@ -440,7 +480,7 @@ function RegisterPage() {
                     sx={{
                       fontSize: 19,
                       fontWeight: 800,
-                      color: '#2563eb',
+                      color: plum,
                     }}
                   >
                     Event Marketplace
@@ -452,7 +492,7 @@ function RegisterPage() {
                   sx={{
                     fontSize: { xs: 24, sm: 28 },
                     fontWeight: 800,
-                    color: '#10234b',
+                    color: '#49243f',
                     mb: 0.5,
                   }}
                 >
@@ -463,7 +503,7 @@ function RegisterPage() {
                   component="p"
                   sx={{
                     fontSize: 13,
-                    color: '#667085',
+                    color: '#81717d',
                   }}
                 >
                   Join our Event Marketplace community
@@ -471,18 +511,18 @@ function RegisterPage() {
               </Box>
 
               {submitted && (
-                <Alert severity="success">
+                <Alert severity="success" sx={{ borderRadius: 2 }}>
                   Account registered successfully! Redirecting to login...
                 </Alert>
               )}
 
               {errorMessage && (
-                <Alert severity="error">
+                <Alert severity="error" sx={{ borderRadius: 2 }}>
                   {errorMessage}
                 </Alert>
               )}
 
-              {/* Account type */}
+              {/* ACCOUNT TYPE */}
               <TextField
                 select
                 label="Account Type"
@@ -501,7 +541,7 @@ function RegisterPage() {
                 <MenuItem value="organizer">Event Organizer</MenuItem>
               </TextField>
 
-              {/* First name */}
+              {/* FIRST NAME */}
               <TextField
                 label="First Name"
                 value={formData.firstName}
@@ -525,7 +565,7 @@ function RegisterPage() {
                 sx={fieldSx}
               />
 
-              {/* Last name */}
+              {/* LAST NAME */}
               <TextField
                 label="Last Name"
                 value={formData.lastName}
@@ -549,7 +589,7 @@ function RegisterPage() {
                 sx={fieldSx}
               />
 
-              {/* Email */}
+              {/* EMAIL */}
               <TextField
                 label="Email Address"
                 type="email"
@@ -562,6 +602,7 @@ function RegisterPage() {
                 fullWidth
                 required
                 size="small"
+                autoComplete="email"
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -574,7 +615,7 @@ function RegisterPage() {
                 sx={fieldSx}
               />
 
-              {/* Mobile number and country calling code */}
+              {/* MOBILE NUMBER AND COUNTRY CODE */}
               <Box
                 sx={{
                   display: 'grid',
@@ -621,6 +662,7 @@ function RegisterPage() {
                   fullWidth
                   required
                   size="small"
+                  autoComplete="tel-national"
                   slotProps={{
                     input: {
                       startAdornment: (
@@ -638,7 +680,7 @@ function RegisterPage() {
                 />
               </Box>
 
-              {/* Password */}
+              {/* PASSWORD */}
               <TextField
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
@@ -651,6 +693,7 @@ function RegisterPage() {
                 fullWidth
                 required
                 size="small"
+                autoComplete="new-password"
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -661,14 +704,13 @@ function RegisterPage() {
                     endAdornment: (
                       <InputAdornment position="end">
                         <IconButton
+                          type="button"
                           onClick={() =>
                             setShowPassword((previous) => !previous)
                           }
                           edge="end"
                           aria-label={
-                            showPassword
-                              ? 'Hide password'
-                              : 'Show password'
+                            showPassword ? 'Hide password' : 'Show password'
                           }
                         >
                           {showPassword ? (
@@ -684,7 +726,7 @@ function RegisterPage() {
                 sx={fieldSx}
               />
 
-              {/* Confirm password */}
+              {/* CONFIRM PASSWORD */}
               <TextField
                 label="Confirm Password"
                 type={showConfirmPassword ? 'text' : 'password'}
@@ -707,6 +749,7 @@ function RegisterPage() {
                 fullWidth
                 required
                 size="small"
+                autoComplete="new-password"
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -723,6 +766,7 @@ function RegisterPage() {
                         )}
 
                         <IconButton
+                          type="button"
                           onClick={() =>
                             setShowConfirmPassword(
                               (previous) => !previous,
@@ -755,7 +799,7 @@ function RegisterPage() {
                 }}
               />
 
-              {/* Submit */}
+              {/* SUBMIT */}
               <Button
                 type="submit"
                 variant="contained"
@@ -769,22 +813,26 @@ function RegisterPage() {
                 }
                 sx={{
                   mt: 0.5,
-                  py: 1.2,
+                  py: 1.3,
                   borderRadius: 2,
                   textTransform: 'none',
                   fontSize: 15,
                   fontWeight: 700,
-                  background: 'linear-gradient(90deg, #1764e8, #0878f9)',
-                  boxShadow: '0 5px 14px rgba(23,100,232,0.25)',
+                  background: `linear-gradient(90deg, ${plum}, ${pink}, ${coral})`,
+                  boxShadow: '0 5px 14px rgba(163,57,113,0.25)',
                   '&:hover': {
-                    background: 'linear-gradient(90deg, #1254ca, #0568dc)',
+                    background: 'linear-gradient(90deg, #6e2858, #ad3e72, #d96d60)',
+                  },
+                  '&.Mui-disabled': {
+                    background: '#d9a9c0',
+                    color: '#fff',
                   },
                 }}
               >
                 {loading ? 'Creating Account...' : 'Create Account'}
               </Button>
 
-              {/* Login link */}
+              {/* LOGIN LINK */}
               <Box
                 sx={{
                   display: 'flex',
@@ -798,7 +846,7 @@ function RegisterPage() {
                   component="span"
                   sx={{
                     fontSize: 13,
-                    color: '#475467',
+                    color: '#655563',
                   }}
                 >
                   Already have an account?
@@ -810,8 +858,12 @@ function RegisterPage() {
                   to="/login"
                   sx={{
                     textTransform: 'none',
+                    color: plum,
                     fontWeight: 700,
                     fontSize: 13,
+                    '&:hover': {
+                      backgroundColor: '#fbedf3',
+                    },
                   }}
                 >
                   Sign In
