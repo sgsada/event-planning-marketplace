@@ -32,8 +32,6 @@ import OrganizerBookingsPage from '../pages/organizer/OrganizerBookingsPage';
 import OrganizerPaymentsPage from '../pages/organizer/OrganizerPaymentsPage';
 
 import ProtectedRoute from './ProtectedRoute';
-
-// Marketplace homepage
 import ExploreEventsPage from '../pages/ExploreEventsPage';
 
 function AppRouter() {
@@ -46,8 +44,10 @@ function AppRouter() {
 
           <Route path="/home" element={<ExploreEventsPage />} />
 
-          <Route path="/login" element={<LoginPage />} />
+          {/* Support existing Explore Events links */}
+          <Route path="/events" element={<ExploreEventsPage />} />
 
+          <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
           <Route
@@ -64,31 +64,26 @@ function AppRouter() {
         {/* Customer routes */}
         <Route element={<ProtectedRoute allowedRole="customer" />}>
           <Route element={<CustomerLayout />}>
-            {/* Customer homepage */}
             <Route
               path="/customer/home"
               element={<ExploreEventsPage />}
             />
 
-            {/* Redirect old customer homepage URL */}
             <Route
               path="/customer/events"
               element={<Navigate to="/customer/home" replace />}
             />
 
-            {/* Customer's own events */}
             <Route
               path="/customer/my-events"
               element={<CustomerEventsPage />}
             />
 
-            {/* Customer dashboard */}
             <Route
               path="/customer/dashboard"
               element={<CustomerDashboardPage />}
             />
 
-            {/* Themes */}
             <Route
               path="/customer/themes"
               element={<CustomerThemesPage />}
@@ -99,25 +94,21 @@ function AppRouter() {
               element={<CustomerThemeGalleryPage />}
             />
 
-            {/* Services */}
             <Route
               path="/customer/services"
               element={<CustomerServicesPage />}
             />
 
-            {/* Enquiries */}
             <Route
               path="/customer/enquiries"
               element={<CustomerEnquiriesPage />}
             />
 
-            {/* Quotations */}
             <Route
               path="/customer/quotations"
               element={<CustomerQuotationsPage />}
             />
 
-            {/* Bookings */}
             <Route
               path="/customer/bookings"
               element={<CustomerBookingsPage />}

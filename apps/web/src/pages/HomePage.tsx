@@ -120,6 +120,7 @@ function HomePage() {
               }}
             >
               <AutoAwesome sx={{ fontSize: 18 }} />
+
               <Typography
                 component="div"
                 sx={{ fontSize: 13, fontWeight: 600 }}
@@ -139,6 +140,7 @@ function HomePage() {
               }}
             >
               Make Every
+
               <Box
                 component="span"
                 sx={{
@@ -148,6 +150,7 @@ function HomePage() {
               >
                 Celebration
               </Box>
+
               Unforgettable
             </Typography>
 
@@ -167,9 +170,10 @@ function HomePage() {
             </Typography>
 
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+              {/* EXPLORE EVENTS - PUBLIC ROUTE */}
               <Button
-                component="a"
-                href="#birthday-decorations"
+                component={Link}
+                to="/events"
                 variant="contained"
                 size="large"
                 endIcon={<ArrowForward />}
@@ -187,9 +191,10 @@ function HomePage() {
                   },
                 }}
               >
-                Explore Decorations
+                Explore Events
               </Button>
 
+              {/* REGISTER BUTTON */}
               <Button
                 component={Link}
                 to="/register"
@@ -314,9 +319,10 @@ function HomePage() {
               </Typography>
             </Box>
 
+            {/* EXPLORE MORE - PUBLIC ROUTE */}
             <Button
               component={Link}
-              to="/register"
+              to="/events"
               endIcon={<ArrowForward />}
               sx={{
                 fontWeight: 700,
@@ -396,9 +402,10 @@ function HomePage() {
                     {item.description}
                   </Typography>
 
+                  {/* EXPLORE EVENTS - PUBLIC ROUTE */}
                   <Button
                     component={Link}
-                    to="/register"
+                    to="/events"
                     endIcon={<ArrowForward />}
                     sx={{
                       mt: 2,
@@ -411,7 +418,7 @@ function HomePage() {
                       },
                     }}
                   >
-                    Get Started
+                    Explore Events
                   </Button>
                 </CardContent>
               </Card>
@@ -462,7 +469,7 @@ function HomePage() {
               <Card
                 key={category.title}
                 component={Link}
-                to="/register"
+                to="/events"
                 elevation={0}
                 sx={{
                   textDecoration: 'none',
