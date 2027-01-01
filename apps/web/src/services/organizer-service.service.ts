@@ -8,12 +8,10 @@ export type ServiceCategory =
   | 'entertainment'
   | 'complete-planning';
 
-export type PricingType =
-  | 'fixed'
-  | 'starting-from'
-  | 'custom-quote';
+export type PricingType = 'fixed';
 
-export interface OrganizerServiceItem {
+
+export interface ServiceItemPayload {
   _id?: string;
   itemName: string;
   quantity: number;
@@ -26,7 +24,7 @@ export interface OrganizerServicePayload {
   category: ServiceCategory;
   description: string;
   pricingType: PricingType;
-  items: OrganizerServiceItem[];
+  items: ServiceItemPayload[];
   totalPrice: number;
   price?: number;
   images?: string[];
@@ -42,12 +40,32 @@ export interface OrganizerService extends OrganizerServicePayload {
   updatedAt: string;
 }
 
+export interface PublicOrganizerService extends OrganizerService {
+  organizer: {
+    businessName: string;
+    description?: string;
+    businessCategory: ServiceCategory;
+    businessAddress: string;
+    serviceAreas: string[];
+    businessMobile: string;
+    businessEmail: string;
+    logo?: string;
+  } | null;
+}
+
 interface OrganizerServicesResponse {
   success: boolean;
   message?: string;
   data: {
     services?: OrganizerService[];
     service?: OrganizerService;
+  };
+}
+
+interface PublicOrganizerServicesResponse {
+  success: boolean;
+  data: {
+    services: PublicOrganizerService[];
   };
 }
 
@@ -99,36 +117,11 @@ export const deleteOrganizerService = async (
 };
 
 export const getAvailableOrganizerServices = async (): Promise<
-  (OrganizerService & {
-    organizer: {
-      businessName: string;
-      description?: string;
-      businessCategory: ServiceCategory;
-      businessAddress: string;
-      serviceAreas: string[];
-      businessMobile: string;
-      businessEmail: string;
-      logo?: string;
-    } | null;
-  })[]
+  PublicOrganizerService[]
 > => {
-  const response = await api.get<{
-    success: boolean;
-    data: {
-      services: (OrganizerService & {
-        organizer: {
-          businessName: string;
-          description?: string;
-          businessCategory: ServiceCategory;
-          businessAddress: string;
-          serviceAreas: string[];
-          businessMobile: string;
-          businessEmail: string;
-          logo?: string;
-        } | null;
-      })[];
-    };
-  }>('/organizer-services/public');
+  const response = await api.get<PublicOrganizerServicesResponse>(
+    '/organizer-services/public',
+  );
 
   return response.data.data.services;
 };

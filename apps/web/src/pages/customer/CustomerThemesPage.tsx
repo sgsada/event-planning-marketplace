@@ -582,7 +582,7 @@ function CustomerThemesPage() {
                   },
                 }}
               >
-                View Theme Photos
+                View Package
               </Button>
             </CardContent>
           </Card>

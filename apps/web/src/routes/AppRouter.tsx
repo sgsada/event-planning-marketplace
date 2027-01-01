@@ -1,4 +1,3 @@
-
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import HomePage from '../pages/HomePage';
@@ -19,6 +18,7 @@ import CustomerServicesPage from '../pages/customer/CustomerServicesPage';
 import CustomerQuotationsPage from '../pages/customer/CustomerQuotationsPage';
 import CustomerBookingsPage from '../pages/customer/CustomerBookingsPage';
 import CustomerThemeGalleryPage from '../pages/customer/CustomerThemeGalleryPage';
+import CustomerPackageReviewPage from '../pages/customer/CustomerPackageReviewPage';
 
 import OrganizerLayout from '../layouts/OrganizerLayout';
 import OrganizerDashboardPage from '../pages/organizer/OrganizerDashboardPage';
@@ -43,8 +43,6 @@ function AppRouter() {
           <Route path="/" element={<HomePage />} />
 
           <Route path="/home" element={<ExploreEventsPage />} />
-
-          {/* Support existing Explore Events links */}
           <Route path="/events" element={<ExploreEventsPage />} />
 
           <Route path="/login" element={<LoginPage />} />
@@ -92,6 +90,11 @@ function AppRouter() {
             <Route
               path="/customer/themes/:theme"
               element={<CustomerThemeGalleryPage />}
+            />
+
+            <Route
+              path="/customer/package-review/:id"
+              element={<CustomerPackageReviewPage />}
             />
 
             <Route

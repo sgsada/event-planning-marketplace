@@ -29,10 +29,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 
 import { registerUser } from '../services/auth.service';
 
-type AccountType = 'customer' | 'organizer';
-
 interface RegistrationFormData {
-  accountType: AccountType;
   firstName: string;
   lastName: string;
   email: string;
@@ -42,20 +39,13 @@ interface RegistrationFormData {
   confirmPassword: string;
 }
 
-type EditableField =
-  | 'firstName'
-  | 'lastName'
-  | 'email'
-  | 'mobile'
-  | 'password'
-  | 'confirmPassword';
+type EditableField = keyof RegistrationFormData;
 
 type FieldErrors = Partial<
   Record<keyof RegistrationFormData, string>
 >;
 
 const initialForm: RegistrationFormData = {
-  accountType: 'customer',
   firstName: '',
   lastName: '',
   email: '',
@@ -68,6 +58,9 @@ const initialForm: RegistrationFormData = {
 const plum = '#843568';
 const pink = '#c34f83';
 const coral = '#ed806d';
+
+const strongPassword =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,}$/;
 
 function RegisterPage() {
   const navigate = useNavigate();
@@ -87,6 +80,16 @@ function RegisterPage() {
   const passwordsMatch =
     formData.confirmPassword.length > 0 &&
     formData.password === formData.confirmPassword;
+
+  const passwordChecks = {
+    length: formData.password.length >= 8,
+    uppercase: /[A-Z]/.test(formData.password),
+    lowercase: /[a-z]/.test(formData.password),
+    number: /\d/.test(formData.password),
+    special: /[^A-Za-z0-9\s]/.test(formData.password),
+  };
+
+  const passwordIsStrong = strongPassword.test(formData.password);
 
   const handleChange = (
     field: EditableField,
@@ -134,9 +137,9 @@ function RegisterPage() {
         'Mobile number must contain exactly 10 digits.';
     }
 
-    if (formData.password.length < 8) {
+    if (!passwordIsStrong) {
       newErrors.password =
-        'Password must contain at least 8 characters.';
+        'Password does not meet all the strength requirements.';
     }
 
     if (formData.confirmPassword !== formData.password) {
@@ -167,7 +170,7 @@ function RegisterPage() {
         mobile: `${formData.countryCode}${formData.mobile}`,
         password: formData.password,
         confirmPassword: formData.confirmPassword,
-        role: formData.accountType,
+        role: 'customer',
       });
 
       setSubmitted(true);
@@ -220,7 +223,7 @@ function RegisterPage() {
     },
     {
       icon: <GroupsIcon sx={{ fontSize: 30 }} />,
-      label: 'Connect with Organizers',
+      label: 'Explore Services',
     },
     {
       icon: <VerifiedUserIcon sx={{ fontSize: 30 }} />,
@@ -246,6 +249,14 @@ function RegisterPage() {
       color: plum,
     },
   };
+
+  const requirementSx = (valid: boolean) => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.6,
+    fontSize: 11,
+    color: valid ? '#16834a' : '#81717d',
+  });
 
   return (
     <Box
@@ -371,8 +382,7 @@ function RegisterPage() {
             }}
           >
             Discover beautiful decorations, explore creative event
-            themes and connect with professional event organisers
-            to bring your dream celebration to life.
+            themes and book services for your dream celebration.
           </Typography>
 
           {/* MARKETPLACE HIGHLIGHTS */}
@@ -496,7 +506,7 @@ function RegisterPage() {
                     mb: 0.5,
                   }}
                 >
-                  Create Account
+                  Create Customer Account
                 </Typography>
 
                 <Typography
@@ -521,25 +531,6 @@ function RegisterPage() {
                   {errorMessage}
                 </Alert>
               )}
-
-              {/* ACCOUNT TYPE */}
-              <TextField
-                select
-                label="Account Type"
-                value={formData.accountType}
-                onChange={(event) => {
-                  setFormData((previous) => ({
-                    ...previous,
-                    accountType: event.target.value as AccountType,
-                  }));
-                }}
-                fullWidth
-                size="small"
-                sx={fieldSx}
-              >
-                <MenuItem value="customer">Customer</MenuItem>
-                <MenuItem value="organizer">Event Organizer</MenuItem>
-              </TextField>
 
               {/* FIRST NAME */}
               <TextField
@@ -726,6 +717,38 @@ function RegisterPage() {
                 sx={fieldSx}
               />
 
+              {/* PASSWORD REQUIREMENTS */}
+              <Box
+                sx={{
+                  mt: -0.5,
+                  mb: 0.5,
+                  px: 1,
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 0.6,
+                }}
+              >
+                <Typography sx={requirementSx(passwordChecks.length)}>
+                  {passwordChecks.length ? '✓' : '○'} At least 8 characters
+                </Typography>
+
+                <Typography sx={requirementSx(passwordChecks.uppercase)}>
+                  {passwordChecks.uppercase ? '✓' : '○'} Uppercase letter
+                </Typography>
+
+                <Typography sx={requirementSx(passwordChecks.lowercase)}>
+                  {passwordChecks.lowercase ? '✓' : '○'} Lowercase letter
+                </Typography>
+
+                <Typography sx={requirementSx(passwordChecks.number)}>
+                  {passwordChecks.number ? '✓' : '○'} One number
+                </Typography>
+
+                <Typography sx={requirementSx(passwordChecks.special)}>
+                  {passwordChecks.special ? '✓' : '○'} Special character
+                </Typography>
+              </Box>
+
               {/* CONFIRM PASSWORD */}
               <TextField
                 label="Confirm Password"
@@ -807,7 +830,7 @@ function RegisterPage() {
                 fullWidth
                 disabled={
                   loading ||
-                  !formData.password ||
+                  !passwordIsStrong ||
                   !formData.confirmPassword ||
                   !passwordsMatch
                 }

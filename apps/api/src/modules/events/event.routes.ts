@@ -1,6 +1,7 @@
 
 import { Router } from 'express';
 import authMiddleware from '../../middlewares/auth.middleware.js';
+import inspirationUpload from '../../middlewares/inspiration-upload.middleware.js';
 
 import {
   createEvent,
@@ -15,21 +16,32 @@ import {
 
 const eventRouter = Router();
 
-// All event routes require authentication
+// All event routes require authentication.
 eventRouter.use(authMiddleware);
 
-// Organiser routes
+// Organiser routes.
 eventRouter.get('/available', getAvailableEvents);
 eventRouter.get('/available/:id', getAvailableEvent);
 
-// Customer routes
-eventRouter.post('/', createEvent);
+// Customer routes.
+eventRouter.post(
+  '/',
+  inspirationUpload.array('inspirationImages', 5),
+  createEvent,
+);
+
 eventRouter.get('/', getMyEvents);
 eventRouter.get('/:id', getEvent);
-eventRouter.patch('/:id', updateEvent);
+
+eventRouter.patch(
+  '/:id',
+  inspirationUpload.array('inspirationImages', 5),
+  updateEvent,
+);
+
 eventRouter.delete('/:id', deleteEvent);
 
-// Publish a customer event for organisers
+// Publish a customer event for organisers.
 eventRouter.patch('/:id/publish', publishEvent);
 
 export default eventRouter;

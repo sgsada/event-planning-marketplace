@@ -1,5 +1,6 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
+
 import {
   Alert,
   Box,
@@ -20,6 +21,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/Delete';
 
@@ -31,7 +33,6 @@ import {
   type OrganizerService,
   type OrganizerServicePayload,
   type ServiceCategory,
-  type PricingType,
 } from '../../services/organizer-service.service';
 
 interface ServiceItem {
@@ -59,14 +60,19 @@ const createInitialForm = (): OrganizerServicePayload => ({
 });
 
 const formatCurrency = (amount: number) =>
-  `₹${amount.toLocaleString('en-IN')}`;
+  `₹${amount.toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
 
 function OrganizerServicesPage() {
   const [services, setServices] = useState<OrganizerService[]>([]);
   const [formData, setFormData] =
     useState<OrganizerServicePayload>(createInitialForm());
 
-  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(
+    null,
+  );
   const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -74,7 +80,10 @@ function OrganizerServicesPage() {
   const [success, setSuccess] = useState('');
 
   const calculateTotal = (items: ServiceItem[]) =>
-    items.reduce((sum, item) => sum + item.quantity * item.price, 0);
+    items.reduce(
+      (sum, item) => sum + item.quantity * item.price,
+      0,
+    );
 
   const loadServices = async () => {
     try {
@@ -106,6 +115,7 @@ function OrganizerServicesPage() {
 
   const handleCloseModal = () => {
     if (saving) return;
+
     setModalOpen(false);
     resetForm();
     setError('');
@@ -188,7 +198,7 @@ function OrganizerServicesPage() {
       serviceName: service.serviceName,
       category: service.category,
       description: service.description,
-      pricingType: service.pricingType,
+      pricingType: 'fixed',
       items,
       totalPrice: calculateTotal(items),
       price: service.price,
@@ -204,6 +214,7 @@ function OrganizerServicesPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
     setError('');
     setSuccess('');
 
@@ -233,8 +244,8 @@ function OrganizerServicesPage() {
         return;
       }
 
-      if (!Number.isFinite(item.price) || item.price < 0) {
-        setError('Please enter a valid price for every item.');
+      if (!Number.isFinite(item.price) || item.price <= 0) {
+        setError('Each item must have a price greater than zero.');
         return;
       }
     }
@@ -252,16 +263,13 @@ function OrganizerServicesPage() {
       serviceName: formData.serviceName.trim(),
       category: formData.category,
       description: formData.description.trim(),
-      pricingType: formData.pricingType,
+      pricingType: 'fixed',
       items,
       totalPrice,
+      price: totalPrice,
       images: formData.images || [],
       isActive: formData.isActive ?? true,
     };
-
-    if (formData.pricingType !== 'custom-quote') {
-      payload.price = totalPrice;
-    }
 
     setSaving(true);
 
@@ -276,6 +284,7 @@ function OrganizerServicesPage() {
 
       setModalOpen(false);
       resetForm();
+
       await loadServices();
     } catch {
       setError('Unable to save the service. Please check your details.');
@@ -294,38 +303,30 @@ function OrganizerServicesPage() {
 
     try {
       await deleteOrganizerService(serviceId);
+
       setServices((previous) =>
         previous.filter((service) => service._id !== serviceId),
       );
+
       setSuccess('Service deleted successfully.');
     } catch {
       setError('Unable to delete this service.');
     }
   };
 
-  const formatPrice = (service: OrganizerService) => {
-    if (service.pricingType === 'custom-quote') {
-      return 'Contact for pricing';
-    }
-
-    const amount = formatCurrency(
-      service.totalPrice ?? service.price ?? 0,
-    );
-
-    return service.pricingType === 'starting-from'
-      ? `Starting from ${amount}`
-      : amount;
-  };
-
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Typography component="div" variant="h4" sx={{ fontWeight: 700, mb: 1 }}>
+        <Typography
+          component="div"
+          variant="h4"
+          sx={{ fontWeight: 700, mb: 1 }}
+        >
           My Services
         </Typography>
 
         <Typography component="div" sx={{ color: 'text.secondary', mb: 2 }}>
-          Add and manage the birthday party services offered by your business.
+          Add and manage your business services with transparent fixed prices.
         </Typography>
 
         <Button
@@ -392,7 +393,7 @@ function OrganizerServicesPage() {
             <Stack spacing={2.5} sx={{ pt: 1 }}>
               <TextField
                 label="Service Name"
-                placeholder="Example: Superhero Birthday Decoration"
+                placeholder="Example: DJ, Mehendi Artist, Magician"
                 value={formData.serviceName}
                 onChange={(event) =>
                   handleBasicChange('serviceName', event.target.value)
@@ -435,22 +436,26 @@ function OrganizerServicesPage() {
                 fullWidth
               />
 
-              <TextField
-                select
-                label="Pricing Type"
-                value={formData.pricingType}
-                onChange={(event) =>
-                  setFormData((previous) => ({
-                    ...previous,
-                    pricingType: event.target.value as PricingType,
-                  }))
-                }
-                fullWidth
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: 2,
+                  backgroundColor: '#fff4f7',
+                  border: '1px solid #f0d5e2',
+                }}
               >
-                <MenuItem value="fixed">Fixed Price</MenuItem>
-                <MenuItem value="starting-from">Starting From</MenuItem>
-                <MenuItem value="custom-quote">Custom Quote</MenuItem>
-              </TextField>
+                <Typography component="div" sx={{ fontWeight: 700 }}>
+                  Pricing Type: Fixed Price
+                </Typography>
+
+                <Typography
+                  component="div"
+                  variant="body2"
+                  sx={{ color: 'text.secondary', mt: 0.5 }}
+                >
+                  Customers will see the exact price before booking.
+                </Typography>
+              </Box>
 
               <Box>
                 <Typography component="div" variant="h6" sx={{ fontWeight: 700 }}>
@@ -458,7 +463,7 @@ function OrganizerServicesPage() {
                 </Typography>
 
                 <Typography component="div" sx={{ color: 'text.secondary' }}>
-                  Add all items included in this service.
+                  Add the items or service details included in this service.
                 </Typography>
               </Box>
 
@@ -488,8 +493,9 @@ function OrganizerServicesPage() {
                       color="error"
                       aria-label="Remove item"
                       onClick={() => handleRemoveItem(index)}
+                      disabled={formData.items.length === 1}
                     >
-                     <DeleteIcon />
+                      <DeleteIcon />
                     </IconButton>
                   </Box>
 
@@ -531,7 +537,7 @@ function OrganizerServicesPage() {
                       }
                       slotProps={{
                         htmlInput: {
-                          min: 0,
+                          min: 0.01,
                           step: 0.01,
                         },
                       }}
@@ -568,7 +574,7 @@ function OrganizerServicesPage() {
                 }}
               >
                 <Typography component="div" sx={{ color: 'text.secondary' }}>
-                  Total Package Price
+                  Total Fixed Package Price
                 </Typography>
 
                 <Typography
@@ -650,7 +656,7 @@ function OrganizerServicesPage() {
             </Typography>
 
             <Typography component="div" sx={{ color: 'text.secondary', mt: 1 }}>
-              Click Add New Service to add your first birthday party service.
+              Click Add New Service to add your first service.
             </Typography>
           </CardContent>
         </Card>
@@ -688,9 +694,11 @@ function OrganizerServicesPage() {
 
                     <Typography
                       component="div"
-                      sx={{ mt: 1, fontWeight: 600 }}
+                      sx={{ mt: 1, fontWeight: 700 }}
                     >
-                      {formatPrice(service)}
+                      {formatCurrency(
+                        service.totalPrice ?? service.price ?? 0,
+                      )}
                     </Typography>
 
                     {(service.items || []).length > 0 && (
@@ -738,7 +746,7 @@ function OrganizerServicesPage() {
                           }}
                         >
                           <Typography component="div" sx={{ fontWeight: 700 }}>
-                            Total Package Price
+                            Total Fixed Price
                           </Typography>
 
                           <Typography component="div" sx={{ fontWeight: 700 }}>
@@ -760,6 +768,12 @@ function OrganizerServicesPage() {
                         size="small"
                         color={service.isActive ? 'success' : 'default'}
                         label={service.isActive ? 'Active' : 'Inactive'}
+                      />
+
+                      <Chip
+                        size="small"
+                        color="primary"
+                        label="Fixed Price"
                       />
                     </Stack>
                   </Box>

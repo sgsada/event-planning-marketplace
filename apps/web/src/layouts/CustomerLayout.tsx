@@ -5,14 +5,18 @@ import {
   Typography,
 } from '@mui/material';
 
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import {
+  NavLink,
+  Outlet,
+  useNavigate,
+} from 'react-router-dom';
+
 import { logoutUser } from '../services/auth.service';
 
 const menuItems = [
   { label: 'Home', path: '/customer/home' },
   { label: 'My Events', path: '/customer/my-events' },
-  { label: 'Browse Themes', path: '/customer/themes' },
-  { label: 'Browse Services', path: '/customer/services' },
+  { label: 'Decoration Packages', path: '/customer/themes' },
   { label: 'My Enquiries', path: '/customer/enquiries' },
   { label: 'My Quotations', path: '/customer/quotations' },
   { label: 'My Bookings', path: '/customer/bookings' },
@@ -109,7 +113,7 @@ function CustomerLayout() {
         </Box>
       </Box>
 
-      {/* Navigation */}
+      {/* Customer Navigation */}
       <Box
         component="nav"
         sx={{
@@ -135,42 +139,46 @@ function CustomerLayout() {
           }}
         >
           {menuItems.map((item) => (
-            <Button
+            <NavLink
               key={item.path}
-              component={NavLink}
               to={item.path}
               end
-              sx={{
-                flexShrink: 0,
-                minWidth: 'auto',
-                px: { xs: 1.5, md: 2.5 },
-                py: 2,
-                my: 0.75,
-                borderRadius: '10px',
-                color: '#625466',
-                fontSize: { xs: 12, sm: 13 },
-                fontWeight: 650,
-                textTransform: 'none',
-                whiteSpace: 'nowrap',
-                '&.active': {
-                  color: '#ffffff',
-                  background:
-                    'linear-gradient(110deg, #A63D70, #E46E79)',
-                  boxShadow: '0 4px 10px rgba(166, 61, 112, 0.22)',
-                },
-                '&:hover': {
-                  backgroundColor: '#FFF0F5',
-                  color: '#A63D70',
-                },
-                '&.active:hover': {
-                  color: '#ffffff',
-                  background:
-                    'linear-gradient(110deg, #A63D70, #E46E79)',
-                },
-              }}
+              style={{ textDecoration: 'none' }}
             >
-              {item.label}
-            </Button>
+              {({ isActive }) => (
+                <Button
+                  className={isActive ? 'active' : ''}
+                  sx={{
+                    flexShrink: 0,
+                    minWidth: 'auto',
+                    px: { xs: 1.5, md: 2.5 },
+                    py: 2,
+                    my: 0.75,
+                    borderRadius: '10px',
+                    color: isActive ? '#ffffff' : '#625466',
+                    background: isActive
+                      ? 'linear-gradient(110deg, #A63D70, #E46E79)'
+                      : 'transparent',
+                    boxShadow: isActive
+                      ? '0 4px 10px rgba(166, 61, 112, 0.22)'
+                      : 'none',
+                    fontSize: { xs: 12, sm: 13 },
+                    fontWeight: 650,
+                    textTransform: 'none',
+                    whiteSpace: 'nowrap',
+
+                    '&:hover': {
+                      background: isActive
+                        ? 'linear-gradient(110deg, #A63D70, #E46E79)'
+                        : '#FFF0F5',
+                      color: isActive ? '#ffffff' : '#A63D70',
+                    },
+                  }}
+                >
+                  {item.label}
+                </Button>
+              )}
+            </NavLink>
           ))}
         </Box>
       </Box>

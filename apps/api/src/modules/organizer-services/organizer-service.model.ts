@@ -8,10 +8,15 @@ export type ServiceCategory =
   | 'entertainment'
   | 'complete-planning';
 
-export type PricingType =
-  | 'fixed'
-  | 'starting-from'
-  | 'custom-quote';
+export type PricingType = 'fixed';
+
+export interface IOrganizerServiceItem {
+  _id?: mongoose.Types.ObjectId;
+  itemName: string;
+  quantity: number;
+  price: number;
+  total: number;
+}
 
 export interface IOrganizerService extends Document {
   organizerId: mongoose.Types.ObjectId;
@@ -19,12 +24,46 @@ export interface IOrganizerService extends Document {
   category: ServiceCategory;
   description: string;
   pricingType: PricingType;
-  price?: number;
+  items: IOrganizerServiceItem[];
+  totalPrice: number;
+  price: number;
   images: string[];
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
+
+const organizerServiceItemSchema = new Schema<IOrganizerServiceItem>(
+  {
+    itemName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1,
+      validate: {
+        validator: Number.isInteger,
+        message: 'Quantity must be a whole number',
+      },
+    },
+
+    price: {
+      type: Number,
+      required: true,
+      min: 0.01,
+    },
+
+    total: {
+      type: Number,
+      required: true,
+      min: 0.01,
+    },
+  },
+);
 
 const organizerServiceSchema = new Schema<IOrganizerService>(
   {
@@ -65,13 +104,31 @@ const organizerServiceSchema = new Schema<IOrganizerService>(
 
     pricingType: {
       type: String,
-      enum: ['fixed', 'starting-from', 'custom-quote'],
+      enum: ['fixed'],
+      default: 'fixed',
       required: true,
+    },
+
+    items: {
+      type: [organizerServiceItemSchema],
+      required: true,
+      validate: {
+        validator: (items: IOrganizerServiceItem[]) =>
+          items.length > 0,
+        message: 'At least one service item is required',
+      },
+    },
+
+    totalPrice: {
+      type: Number,
+      required: true,
+      min: 0.01,
     },
 
     price: {
       type: Number,
-      min: 0,
+      required: true,
+      min: 0.01,
     },
 
     images: {

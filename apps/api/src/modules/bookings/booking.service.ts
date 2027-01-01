@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Booking from './booking.model.js';
 import Quotation from '../quotations/quotation.model.js';
 import Payment from '../payments/payment.model.js';
+import Event from '../events/event.model.js';
 import AppError from '../../utils/app-error.js';
 
 export const createBookingFromQuotation = async (
@@ -54,9 +55,6 @@ export const createBookingFromQuotation = async (
   });
 };
 
-/**
- * Cancel an unpaid booking and its accepted quotation together.
- */
 export const cancelCustomerBooking = async (
   bookingId: string,
   customerId: string,
@@ -80,7 +78,6 @@ export const cancelCustomerBooking = async (
         throw new AppError('Booking not found', 404);
       }
 
-      // Allow cancellation before payment or after a failed payment.
       if (
         !['pending-payment', 'payment-failed'].includes(booking.status)
       ) {
@@ -90,32 +87,73 @@ export const cancelCustomerBooking = async (
         );
       }
 
-      // Prevent cancellation if a payment is in progress or has succeeded.
       const payment = await Payment.findOne({
         bookingId: booking._id,
       }).session(session);
 
-      if (payment && payment.status !== 'failed') {
+      // Allow an unpaid Razorpay order or a failed payment.
+      // Never cancel an authorized or captured payment automatically.
+      if (
+        payment &&
+        !['created', 'failed'].includes(payment.status)
+      ) {
         throw new AppError(
-          'This booking cannot be cancelled because a payment is created, authorized, captured, or awaiting refund reconciliation.',
+          'This booking cannot be cancelled because its payment has been authorized or captured and requires reconciliation.',
           409,
         );
       }
 
-      const quotation = await Quotation.findOne({
-        _id: booking.quotationId,
-        customerId,
-      }).session(session);
+      if (booking.quotationId) {
+        // Legacy quotation booking.
+        const quotation = await Quotation.findOne({
+          _id: booking.quotationId,
+          customerId,
+        }).session(session);
 
-      if (!quotation) {
-        throw new AppError('Associated quotation not found', 404);
-      }
+        if (!quotation) {
+          throw new AppError('Associated quotation not found', 404);
+        }
 
-      if (quotation.status !== 'accepted') {
-        throw new AppError(
-          'The associated quotation is no longer accepted',
-          400,
+        if (quotation.status !== 'accepted') {
+          throw new AppError(
+            'The associated quotation is no longer accepted',
+            400,
+          );
+        }
+
+        const updatedQuotation = await Quotation.findOneAndUpdate(
+          {
+            _id: booking.quotationId,
+            customerId,
+            status: 'accepted',
+          },
+          {
+            $set: { status: 'cancelled' },
+          },
+          {
+            new: true,
+            session,
+          },
         );
+
+        if (!updatedQuotation) {
+          throw new AppError(
+            'Quotation could not be cancelled. No changes were saved.',
+            409,
+          );
+        }
+      } else {
+        // Direct package booking: cancel its event as well.
+        const event = await Event.findOne({
+          _id: booking.eventId,
+          customerId,
+        }).session(session);
+
+        if (event) {
+          event.status = 'cancelled';
+          event.visibility = 'private';
+          await event.save({ session });
+        }
       }
 
       const updatedBooking = await Booking.findOneAndUpdate(
@@ -140,28 +178,6 @@ export const cancelCustomerBooking = async (
         );
       }
 
-      const updatedQuotation = await Quotation.findOneAndUpdate(
-        {
-          _id: booking.quotationId,
-          customerId,
-          status: 'accepted',
-        },
-        {
-          $set: { status: 'cancelled' },
-        },
-        {
-          new: true,
-          session,
-        },
-      );
-
-      if (!updatedQuotation) {
-        throw new AppError(
-          'Quotation could not be cancelled. No changes were saved.',
-          409,
-        );
-      }
-
       cancelledBooking = updatedBooking;
     });
 
@@ -177,7 +193,7 @@ export const getCustomerBookings = async (customerId: string) => {
     .populate('organizerId', 'fullName email mobile')
     .populate(
       'eventId',
-      'birthdayPersonName age eventDate theme guestCount venueAddress',
+      'birthdayPersonName age eventDate eventTime theme guestCount venueAddress themeImageUrl status',
     )
     .populate('organizerServiceId', 'serviceName category')
     .sort({ createdAt: -1 });
@@ -189,7 +205,7 @@ export const getOrganizerBookings = async (organizerId: string) => {
     .populate('customerId', 'fullName email mobile')
     .populate(
       'eventId',
-      'birthdayPersonName age eventDate theme guestCount venueAddress',
+      'birthdayPersonName age eventDate eventTime theme guestCount venueAddress themeImageUrl status',
     )
     .populate('organizerServiceId', 'serviceName category')
     .sort({ createdAt: -1 });

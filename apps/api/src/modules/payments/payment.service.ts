@@ -10,10 +10,12 @@ import Booking from '../bookings/booking.model.js';
 import Quotation from '../quotations/quotation.model.js';
 import Payment from './payment.model.js';
 import Commission from '../commissions/commission.model.js';
+import Event from '../events/event.model.js';
+import CustomerPackageCustomization from '../bookings/customer-package-customization.model.js';
 
 import AppError from '../../utils/app-error.js';
 
-const COMMISSION_RATE_BPS = 1500; // 15%
+const COMMISSION_RATE_BPS = 1500;
 
 interface VerifyPaymentInput {
   razorpay_order_id: string;
@@ -28,21 +30,20 @@ interface CapturedPaymentInput {
   currency: string;
 }
 
-interface CapturedPaymentResult {
-  payment: NonNullable<Awaited<ReturnType<typeof Payment.findOne>>>;
-  commission: {
-    grossAmount: number;
-    commissionRateBps: number;
-    commissionAmount: number;
-    organizerAmount: number;
-    currency: string;
-  };
+interface CommissionResult {
+  grossAmount: number;
+  commissionRateBps: number;
+  commissionAmount: number;
+  organizerAmount: number;
+  currency: string;
 }
 
-/**
- * Create a Razorpay payment order.
- * Allows retry after a failed payment.
- */
+interface CapturedPaymentResult {
+  payment: NonNullable<Awaited<ReturnType<typeof Payment.findOne>>>;
+  commission: CommissionResult | null;
+  reconciliationRequired?: boolean;
+}
+
 export const createPaymentOrder = async (
   bookingId: string,
   customerId: string,
@@ -67,17 +68,70 @@ export const createPaymentOrder = async (
     throw new AppError('This booking is not awaiting payment.', 400);
   }
 
-  const quotation = await Quotation.findOne({
-    _id: booking.quotationId,
-    customerId,
-    status: 'accepted',
-  });
+  if (booking.quotationId) {
+    const quotation = await Quotation.findOne({
+      _id: booking.quotationId,
+      customerId,
+      status: 'accepted',
+    });
 
-  if (!quotation) {
-    throw new AppError(
-      'The accepted quotation for this booking was not found.',
-      409,
-    );
+    if (!quotation) {
+      throw new AppError(
+        'The accepted quotation for this booking was not found.',
+        409,
+      );
+    }
+  } else {
+    if (!booking.customizationId) {
+      throw new AppError(
+        'This booking is not linked to a valid quotation or customised package.',
+        409,
+      );
+    }
+
+    const customization = await CustomerPackageCustomization.findOne({
+      _id: booking.customizationId,
+      customerId,
+    });
+
+    if (!customization) {
+      throw new AppError(
+        'The customised package associated with this booking was not found.',
+        404,
+      );
+    }
+
+    if (
+      Math.round(Number(customization.packagePrice) * 100) !==
+      Math.round(Number(booking.amount) * 100)
+    ) {
+      throw new AppError(
+        'The booking amount does not match the saved package price.',
+        409,
+      );
+    }
+
+    const event = await Event.findOne({
+      _id: booking.eventId,
+      customerId,
+    });
+
+    if (!event) {
+      throw new AppError(
+        'The event associated with this booking was not found.',
+        404,
+      );
+    }
+
+    if (
+      event.status === 'cancelled' ||
+      event.status === 'completed'
+    ) {
+      throw new AppError(
+        'Payment cannot be started for this event.',
+        409,
+      );
+    }
   }
 
   const existingPayment = await Payment.findOne({
@@ -101,7 +155,7 @@ export const createPaymentOrder = async (
     );
   }
 
-  const amountInPaise = Math.round(booking.amount * 100);
+  const amountInPaise = Math.round(Number(booking.amount) * 100);
 
   if (!Number.isSafeInteger(amountInPaise) || amountInPaise < 100) {
     throw new AppError('The booking amount must be at least ₹1.', 400);
@@ -116,8 +170,27 @@ export const createPaymentOrder = async (
     notes: {
       bookingId: booking._id.toString(),
       customerId,
+      bookingType: booking.quotationId
+        ? 'quotation'
+        : 'direct-package',
     },
   });
+
+  // Recheck the booking before saving the new payment order.
+  // This prevents creating a usable payment record if cancellation
+  // happened while the Razorpay order was being created.
+  const latestBooking = await Booking.findOne({
+    _id: booking._id,
+    customerId,
+    status: { $in: ['pending-payment', 'payment-failed'] },
+  });
+
+  if (!latestBooking) {
+    throw new AppError(
+      'This booking was cancelled or is no longer awaiting payment.',
+      409,
+    );
+  }
 
   let payment;
 
@@ -134,7 +207,9 @@ export const createPaymentOrder = async (
   } else {
     payment = await Payment.create({
       bookingId: booking._id,
-      quotationId: booking.quotationId,
+      ...(booking.quotationId
+        ? { quotationId: booking.quotationId }
+        : {}),
       customerId: booking.customerId,
       organizerId: booking.organizerId,
       gateway: 'razorpay',
@@ -146,9 +221,9 @@ export const createPaymentOrder = async (
     });
   }
 
-  if (booking.status === 'payment-failed') {
-    booking.status = 'pending-payment';
-    await booking.save();
+  if (latestBooking.status === 'payment-failed') {
+    latestBooking.status = 'pending-payment';
+    await latestBooking.save();
   }
 
   return {
@@ -161,10 +236,14 @@ export const createPaymentOrder = async (
 };
 
 /**
- * Complete or repair a captured payment.
+ * Complete a captured payment.
  *
- * Idempotent: calling this again for the same captured payment
- * also repairs booking and quotation statuses.
+ * If the booking was cancelled before payment capture:
+ * - Record the captured payment.
+ * - Do not confirm the booking.
+ * - Do not publish the event.
+ * - Return reconciliationRequired so the customer is not shown
+ *   a false booking-confirmation message.
  */
 const completeCapturedPayment = async ({
   orderId,
@@ -228,40 +307,147 @@ const completeCapturedPayment = async ({
           );
         }
 
+        /*
+         * IMPORTANT:
+         * A captured payment must never reactivate a cancelled booking.
+         * Record the payment so it can be reconciled/refunded manually.
+         */
+        if (booking.status === 'cancelled') {
+          payment.gatewayPaymentId = paymentId;
+          payment.status = 'captured';
+
+          if (!payment.paidAt) {
+            payment.paidAt = new Date();
+          }
+
+          await payment.save({ session });
+
+          return {
+            payment,
+            commission: null,
+            reconciliationRequired: true,
+          };
+        }
+
         if (
           booking.status !== 'pending-payment' &&
           booking.status !== 'payment-failed' &&
           booking.status !== 'confirmed'
         ) {
           throw new AppError(
-            'The payment was captured, but this booking cannot be automatically confirmed. Manual reconciliation is required.',
+            'The payment was captured, but this booking cannot be automatically confirmed.',
             409,
           );
         }
 
-        const quotation = await Quotation.findOne({
-          _id: payment.quotationId,
-          customerId: payment.customerId,
-        }).session(session);
+        let quotation = null;
+        let isDirectPackageBooking = false;
 
-        if (!quotation) {
-          throw new AppError(
-            'The quotation associated with this payment was not found.',
-            404,
-          );
+        if (payment.quotationId || booking.quotationId) {
+          if (
+            !payment.quotationId ||
+            !booking.quotationId ||
+            payment.quotationId.toString() !==
+              booking.quotationId.toString()
+          ) {
+            throw new AppError(
+              'Payment and booking quotation details do not match.',
+              409,
+            );
+          }
+
+          quotation = await Quotation.findOne({
+            _id: payment.quotationId,
+            customerId: payment.customerId,
+          }).session(session);
+
+          if (!quotation) {
+            throw new AppError(
+              'The quotation associated with this payment was not found.',
+              404,
+            );
+          }
+
+          if (
+            quotation.status !== 'accepted' &&
+            quotation.status !== 'completed'
+          ) {
+            throw new AppError(
+              'The quotation is not in a confirmable state.',
+              409,
+            );
+          }
+        } else {
+          isDirectPackageBooking = true;
+
+          if (!booking.customizationId) {
+            throw new AppError(
+              'The customised package associated with this booking was not found.',
+              404,
+            );
+          }
+
+          const customization =
+            await CustomerPackageCustomization.findOne({
+              _id: booking.customizationId,
+              customerId: payment.customerId,
+            }).session(session);
+
+          if (!customization) {
+            throw new AppError(
+              'The saved customised package could not be found.',
+              404,
+            );
+          }
+
+          if (
+            Math.round(Number(customization.packagePrice) * 100) !==
+            payment.amount
+          ) {
+            throw new AppError(
+              'The captured payment does not match the customised package price.',
+              409,
+            );
+          }
+
+          const event = await Event.findOne({
+            _id: booking.eventId,
+            customerId: payment.customerId,
+          }).session(session);
+
+          if (!event) {
+            throw new AppError(
+              'The event associated with this booking was not found.',
+              404,
+            );
+          }
+
+          if (
+            event.status === 'cancelled' ||
+            event.status === 'completed'
+          ) {
+            payment.gatewayPaymentId = paymentId;
+            payment.status = 'captured';
+
+            if (!payment.paidAt) {
+              payment.paidAt = new Date();
+            }
+
+            await payment.save({ session });
+
+            return {
+              payment,
+              commission: null,
+              reconciliationRequired: true,
+            };
+          }
+
+          event.status = 'confirmed';
+          event.visibility = 'public';
+
+          await event.save({ session });
         }
 
-        if (
-          quotation.status !== 'accepted' &&
-          quotation.status !== 'completed'
-        ) {
-          throw new AppError(
-            'The payment was captured, but the quotation is not in a confirmable state.',
-            409,
-          );
-        }
-
-        // Update payment.
         payment.gatewayPaymentId = paymentId;
         payment.status = 'captured';
 
@@ -271,60 +457,62 @@ const completeCapturedPayment = async ({
 
         await payment.save({ session });
 
-        // Confirm booking.
         if (booking.status !== 'confirmed') {
           booking.status = 'confirmed';
           await booking.save({ session });
         }
 
-        // Complete quotation.
-        if (quotation.status !== 'completed') {
+        if (quotation && quotation.status !== 'completed') {
           quotation.status = 'completed';
           await quotation.save({ session });
         }
 
-        // Calculate commission.
-        const grossAmount = payment.amount;
+        let commission: CommissionResult | null = null;
 
-        const commissionAmount = Math.round(
-          (grossAmount * COMMISSION_RATE_BPS) / 10000,
-        );
+        if (!isDirectPackageBooking) {
+          const grossAmount = payment.amount;
 
-        const organizerAmount = grossAmount - commissionAmount;
+          const commissionAmount = Math.round(
+            (grossAmount * COMMISSION_RATE_BPS) / 10000,
+          );
 
-        // Create commission only once.
-        await Commission.findOneAndUpdate(
-          { bookingId: payment.bookingId },
-          {
-            $setOnInsert: {
-              bookingId: payment.bookingId,
-              paymentId: payment._id,
-              customerId: payment.customerId,
-              organizerId: payment.organizerId,
-              grossAmount,
-              commissionRateBps: COMMISSION_RATE_BPS,
-              commissionAmount,
-              organizerAmount,
-              currency: payment.currency,
-              status: 'pending',
+          const organizerAmount = grossAmount - commissionAmount;
+
+          await Commission.findOneAndUpdate(
+            { bookingId: payment.bookingId },
+            {
+              $setOnInsert: {
+                bookingId: payment.bookingId,
+                paymentId: payment._id,
+                customerId: payment.customerId,
+                organizerId: payment.organizerId,
+                grossAmount,
+                commissionRateBps: COMMISSION_RATE_BPS,
+                commissionAmount,
+                organizerAmount,
+                currency: payment.currency,
+                status: 'pending',
+              },
             },
-          },
-          {
-            upsert: true,
-            new: true,
-            session,
-          },
-        );
+            {
+              upsert: true,
+              new: true,
+              session,
+            },
+          );
 
-        return {
-          payment,
-          commission: {
+          commission = {
             grossAmount,
             commissionRateBps: COMMISSION_RATE_BPS,
             commissionAmount,
             organizerAmount,
             currency: payment.currency,
-          },
+          };
+        }
+
+        return {
+          payment,
+          commission,
         };
       },
     );
@@ -343,7 +531,7 @@ const completeCapturedPayment = async ({
 };
 
 /**
- * Verify Razorpay payment signature and confirm captured payment.
+ * Verify Razorpay signature and confirm captured payment.
  */
 export const verifyPayment = async (
   customerId: string,
@@ -413,10 +601,22 @@ export const verifyPayment = async (
     currency: String(razorpayPayment.currency),
   });
 
+  if (result.reconciliationRequired) {
+    return {
+      success: false,
+      reconciliationRequired: true,
+      message:
+        'Payment was captured after the booking or event was cancelled. The booking remains cancelled. Please contact support for payment reconciliation or refund.',
+      payment: result.payment,
+      commission: null,
+    };
+  }
+
   return {
     success: true,
-    message:
-      'Payment verified, booking confirmed, and quotation completed.',
+    message: result.commission
+      ? 'Payment verified, booking confirmed, and quotation completed.'
+      : 'Payment verified. Your booking is confirmed and your event is published.',
     payment: result.payment,
     commission: result.commission,
   };
@@ -506,7 +706,6 @@ export const processRazorpayWebhook = async (
   }
 
   if (event === 'payment.failed') {
-    // Never downgrade a captured payment to failed.
     if (
       payment.status === 'created' ||
       payment.status === 'authorized'
@@ -540,7 +739,7 @@ export const processRazorpayWebhook = async (
     };
   }
 
-  await completeCapturedPayment({
+  const result = await completeCapturedPayment({
     orderId: gatewayPayment.order_id,
     paymentId: gatewayPayment.id,
     amount: gatewayPayment.amount,
@@ -550,12 +749,14 @@ export const processRazorpayWebhook = async (
   return {
     received: true,
     event,
+    ...(result.reconciliationRequired
+      ? { reconciliationRequired: true }
+      : {}),
   };
 };
 
 /**
  * Reconcile an existing captured Razorpay payment.
- * Does not create a new payment order.
  */
 export const reconcileCapturedPayment = async (
   customerId: string,
@@ -613,9 +814,8 @@ export const reconcileCapturedPayment = async (
   });
 };
 
-
 /**
- * Get payment history and commission details for an organiser.
+ * Get organiser payment history and commission details.
  */
 export const getOrganizerPayments = async (organizerId: string) => {
   const payments = await Payment.find({ organizerId })

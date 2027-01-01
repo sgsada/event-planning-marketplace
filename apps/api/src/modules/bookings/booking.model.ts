@@ -1,3 +1,4 @@
+
 import mongoose, { Schema, type Document } from 'mongoose';
 
 export type BookingStatus =
@@ -9,15 +10,22 @@ export type BookingStatus =
   | 'payment-failed';
 
 export interface IBooking extends Document {
-  quotationId: mongoose.Types.ObjectId;
+  quotationId?: mongoose.Types.ObjectId;
   enquiryId?: mongoose.Types.ObjectId;
+
   customerId: mongoose.Types.ObjectId;
   organizerId: mongoose.Types.ObjectId;
   eventId: mongoose.Types.ObjectId;
-  organizerServiceId: mongoose.Types.ObjectId;
+
+  organizerServiceId?: mongoose.Types.ObjectId;
+
+  galleryPackageId?: mongoose.Types.ObjectId;
+  customizationId?: mongoose.Types.ObjectId;
+
   amount: number;
   currency: string;
   status: BookingStatus;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,47 +35,67 @@ const bookingSchema = new Schema<IBooking>(
     quotationId: {
       type: Schema.Types.ObjectId,
       ref: 'Quotation',
-      required: true,
-      unique: true,
+      required: false,
     },
+
     enquiryId: {
       type: Schema.Types.ObjectId,
       ref: 'Enquiry',
       required: false,
       index: true,
     },
+
     customerId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: true,
       index: true,
     },
+
     organizerId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: true,
       index: true,
     },
+
     eventId: {
       type: Schema.Types.ObjectId,
       ref: 'Event',
       required: true,
+      index: true,
     },
+
     organizerServiceId: {
       type: Schema.Types.ObjectId,
       ref: 'OrganizerService',
-      required: true,
+      required: false,
     },
+
+    galleryPackageId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerGallery',
+      required: false,
+    },
+
+    customizationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CustomerPackageCustomization',
+      required: false,
+    },
+
     amount: {
       type: Number,
       required: true,
       min: 0,
     },
+
     currency: {
       type: String,
       default: 'INR',
       uppercase: true,
     },
+
     status: {
       type: String,
       enum: [
@@ -82,9 +110,38 @@ const bookingSchema = new Schema<IBooking>(
       index: true,
     },
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+  },
 );
 
-const Booking = mongoose.model<IBooking>('Booking', bookingSchema);
+bookingSchema.index(
+  { quotationId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      quotationId: { $exists: true },
+    },
+  },
+);
+
+bookingSchema.index(
+  {
+    customerId: 1,
+    customizationId: 1,
+    eventId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      customizationId: { $exists: true },
+    },
+  },
+);
+
+const Booking = mongoose.model<IBooking>(
+  'Booking',
+  bookingSchema,
+);
 
 export default Booking;

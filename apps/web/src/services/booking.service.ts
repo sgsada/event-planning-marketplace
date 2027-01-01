@@ -21,9 +21,11 @@ export interface BookingEvent {
   birthdayPersonName?: string;
   age?: number;
   eventDate?: string;
+  eventTime?: string;
   theme?: string;
   guestCount?: number;
   venueAddress?: string;
+  status?: string;
 }
 
 export interface BookingOrganizerService {
@@ -40,12 +42,14 @@ export interface BookingQuotation {
 
 export interface CustomerBooking {
   _id: string;
-  quotationId: BookingQuotation | string;
+  quotationId?: BookingQuotation | string;
   enquiryId?: string;
   customerId: BookingCustomer | string;
   organizerId: BookingCustomer | string;
   eventId: BookingEvent | string;
-  organizerServiceId: BookingOrganizerService | string;
+  organizerServiceId?: BookingOrganizerService | string;
+  galleryPackageId?: string;
+  customizationId?: string;
   amount: number;
   currency: string;
   status: BookingStatus;
@@ -79,15 +83,37 @@ export const createBooking = async (
     { quotationId },
   );
 
+  if (!response.data.success || !response.data.data?.booking) {
+    throw new Error(
+      response.data.message || 'Unable to create booking.',
+    );
+  }
+
   return response.data.data.booking;
 };
 
 export const getMyCustomerBookings = async (): Promise<CustomerBooking[]> => {
   const response = await api.get<BookingsResponse>('/bookings/customer');
-  return response.data.data.bookings || [];
+  return response.data.data?.bookings || [];
 };
 
 export const getMyOrganizerBookings = async (): Promise<OrganizerBooking[]> => {
   const response = await api.get<BookingsResponse>('/bookings/organizer');
-  return response.data.data.bookings || [];
+  return response.data.data?.bookings || [];
+};
+
+export const cancelMyBooking = async (
+  bookingId: string,
+): Promise<CustomerBooking> => {
+  const response = await api.patch<BookingResponse>(
+    `/bookings/${bookingId}/cancel`,
+  );
+
+  if (!response.data.success || !response.data.data?.booking) {
+    throw new Error(
+      response.data.message || 'Unable to cancel booking.',
+    );
+  }
+
+  return response.data.data.booking;
 };

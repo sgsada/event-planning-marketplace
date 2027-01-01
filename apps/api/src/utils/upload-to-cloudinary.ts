@@ -16,6 +16,7 @@ interface UploadFile {
 
 export const uploadToCloudinary = (
   file: UploadFile,
+  folder = 'birthday-organizer/gallery',
 ): Promise<UploadResult> => {
   return new Promise((resolve, reject) => {
     const mediaType = file.mimetype.startsWith('video/')
@@ -24,7 +25,7 @@ export const uploadToCloudinary = (
 
     const uploadStream = cloudinary.uploader.upload_stream(
       {
-        folder: 'birthday-organizer/gallery',
+        folder,
         resource_type: mediaType,
       },
       (error, result) => {

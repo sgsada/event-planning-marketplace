@@ -3,12 +3,36 @@ import mongoose from 'mongoose';
 
 import Event from './event.model.js';
 import OrganizerGallery from '../organizers/organizer-gallery.model.js';
+import OrganizerService from '../organizer-services/organizer-service.model.js';
 import AppError from '../../utils/app-error.js';
+import cloudinary from '../../config/cloudinary.js';
 
 import type {
   CreateEventInput,
   UpdateEventInput,
 } from './event.validation.js';
+
+interface InspirationImage {
+  mediaUrl: string;
+  publicId: string;
+}
+
+// Delete Cloudinary inspiration images safely.
+const cleanupInspirationImages = async (
+  images: InspirationImage[],
+): Promise<void> => {
+  await Promise.all(
+    images.map(async (image) => {
+      try {
+        await cloudinary.uploader.destroy(image.publicId, {
+          resource_type: 'image',
+        });
+      } catch (error) {
+        console.error('Inspiration image cleanup failed:', error);
+      }
+    }),
+  );
+};
 
 const validateThemeImage = async (
   themeImageId: string | undefined,
@@ -52,25 +76,112 @@ const validateThemeImage = async (
   };
 };
 
+// Retrieve active services and calculate prices on the server.
+const resolveSelectedServices = async (serviceIds: string[]) => {
+  if (serviceIds.length === 0) {
+    return {
+      selectedServices: [],
+      selectedServicesTotal: 0,
+    };
+  }
+
+  const services = await OrganizerService.find({
+    _id: { $in: serviceIds },
+    isActive: true,
+  });
+
+  if (services.length !== serviceIds.length) {
+    throw new AppError(
+      'One or more selected services are unavailable. Please refresh the service catalogue.',
+      400,
+    );
+  }
+
+  const serviceMap = new Map(
+    services.map((service) => [
+      service._id.toString(),
+      service,
+    ]),
+  );
+
+  const selectedServices = serviceIds.map((serviceId) => {
+    const service = serviceMap.get(serviceId);
+
+    if (!service) {
+      throw new AppError(
+        'A selected service is no longer available.',
+        400,
+      );
+    }
+
+    if (
+      service.price === undefined ||
+      !Number.isFinite(service.price) ||
+      service.price < 0
+    ) {
+      throw new AppError(
+        `A valid price is not available for "${service.serviceName}".`,
+        400,
+      );
+    }
+
+    return {
+      serviceId: service._id,
+      serviceName: service.serviceName,
+      category: service.category,
+      pricingType: service.pricingType,
+      unitPrice: service.price,
+      totalPrice: service.price,
+    };
+  });
+
+  const selectedServicesTotal = selectedServices.reduce(
+    (total, service) => total + service.totalPrice,
+    0,
+  );
+
+  return {
+    selectedServices,
+    selectedServicesTotal,
+  };
+};
+
 // CREATE EVENT
 export const createEvent = async (
   customerId: string,
   data: CreateEventInput,
+  inspirationImages: InspirationImage[] = [],
 ) => {
-  const { themeImageId, themeImageUrl } = await validateThemeImage(
-    data.themeImageId,
-    data.theme,
-  );
+  try {
+    const {
+      themeImageId,
+      selectedServiceIds,
+      ...eventData
+    } = data;
 
-  const eventData = { ...data };
-  delete eventData.themeImageId;
+    const {
+      themeImageId: validatedImageId,
+      themeImageUrl,
+    } = await validateThemeImage(themeImageId, data.theme);
 
-  return Event.create({
-    ...eventData,
-    themeImageId,
-    themeImageUrl,
-    customerId,
-  });
+    const {
+      selectedServices,
+      selectedServicesTotal,
+    } = await resolveSelectedServices(selectedServiceIds ?? []);
+
+    return await Event.create({
+      ...eventData,
+      themeImageId: validatedImageId,
+      themeImageUrl,
+      inspirationImages,
+      selectedServices,
+      selectedServicesTotal,
+      customerId,
+    });
+  } catch (error) {
+    await cleanupInspirationImages(inspirationImages);
+    throw error;
+  }
 };
 
 // GET CUSTOMER EVENTS
@@ -103,52 +214,96 @@ export const updateEvent = async (
   eventId: string,
   customerId: string,
   data: UpdateEventInput,
+  newInspirationImages: InspirationImage[] = [],
+  removeInspirationImageIds: string[] = [],
 ) => {
-  const event = await getEventById(eventId, customerId);
+  try {
+    const event = await getEventById(eventId, customerId);
 
-  // Published events cannot be modified.
-  if (event.visibility === 'public') {
-    throw new AppError(
-      'Published events cannot be modified.',
-      400,
+    if (event.visibility === 'public') {
+      throw new AppError(
+        'Published events cannot be modified.',
+        400,
+      );
+    }
+
+    if (event.status !== 'draft' && event.status !== 'planning') {
+      throw new AppError(
+        'Only draft or private planning events can be updated.',
+        400,
+      );
+    }
+
+    const {
+      selectedServiceIds,
+      themeImageId,
+      ...updateData
+    } = data;
+
+    if (selectedServiceIds !== undefined) {
+      const {
+        selectedServices,
+        selectedServicesTotal,
+      } = await resolveSelectedServices(selectedServiceIds);
+
+      event.set({
+        selectedServices,
+        selectedServicesTotal,
+      });
+    }
+
+    if (themeImageId !== undefined) {
+      const image = await validateThemeImage(
+        themeImageId,
+        data.theme ?? event.theme ?? undefined,
+      );
+
+      event.themeImageId = image.themeImageId;
+      event.themeImageUrl = image.themeImageUrl;
+    } else if (
+      data.theme !== undefined &&
+      data.theme.trim().toLowerCase() !==
+        (event.theme ?? '').trim().toLowerCase()
+    ) {
+      event.themeImageId = null;
+      event.themeImageUrl = null;
+    }
+
+    Object.assign(event, updateData);
+
+    const existingImages = event.inspirationImages ?? [];
+
+    const imagesToRemove = existingImages.filter((image) =>
+      removeInspirationImageIds.includes(image.publicId),
     );
-  }
 
-  if (event.status !== 'draft' && event.status !== 'planning') {
-    throw new AppError(
-      'Only draft or private planning events can be updated.',
-      400,
-    );
-  }
-
-  const updateData = { ...data };
-
-  // Validate a newly selected image.
-  if (data.themeImageId !== undefined) {
-    const image = await validateThemeImage(
-      data.themeImageId,
-      data.theme ?? event.theme ?? undefined,
+    const remainingImages = existingImages.filter((image) =>
+      !removeInspirationImageIds.includes(image.publicId),
     );
 
-    event.themeImageId = image.themeImageId;
-    event.themeImageUrl = image.themeImageUrl;
+    if (remainingImages.length + newInspirationImages.length > 5) {
+      throw new AppError(
+        'An event can have a maximum of 5 inspiration images.',
+        400,
+      );
+    }
 
-    delete updateData.themeImageId;
-  } else if (
-    data.theme !== undefined &&
-    data.theme.trim().toLowerCase() !==
-      (event.theme ?? '').trim().toLowerCase()
-  ) {
-    // Clear the selected image if the theme changes.
-    event.themeImageId = null;
-    event.themeImageUrl = null;
+    event.inspirationImages = [
+      ...remainingImages,
+      ...newInspirationImages,
+    ] as typeof event.inspirationImages;
+
+    await event.save();
+
+    // Delete removed images only after successful database save.
+    await cleanupInspirationImages(imagesToRemove);
+
+    return event;
+  } catch (error) {
+    // Newly uploaded images are not retained if update fails.
+    await cleanupInspirationImages(newInspirationImages);
+    throw error;
   }
-
-  Object.assign(event, updateData);
-
-  await event.save();
-
-  return event;
 };
 
 // DELETE EVENT
@@ -158,7 +313,6 @@ export const deleteEvent = async (
 ) => {
   const event = await getEventById(eventId, customerId);
 
-  // Published events cannot be deleted.
   if (event.visibility === 'public') {
     throw new AppError(
       'Published events cannot be deleted.',
@@ -173,7 +327,16 @@ export const deleteEvent = async (
     );
   }
 
+  const inspirationImages = (event.inspirationImages ?? []).map(
+    (image) => ({
+      mediaUrl: image.mediaUrl,
+      publicId: image.publicId,
+    }),
+  );
+
   await event.deleteOne();
+
+  await cleanupInspirationImages(inspirationImages);
 
   return event;
 };

@@ -1,6 +1,70 @@
 
 import mongoose, { Schema } from 'mongoose';
 
+const selectedEventServiceSchema = new Schema(
+  {
+    serviceId: {
+      type: Schema.Types.ObjectId,
+      ref: 'OrganizerService',
+      required: true,
+    },
+
+    serviceName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    category: {
+      type: String,
+      enum: [
+        'decoration',
+        'catering',
+        'photography',
+        'entertainment',
+        'complete-planning',
+      ],
+      required: true,
+    },
+
+    pricingType: {
+      type: String,
+      enum: ['fixed', 'starting-from'],
+      required: true,
+    },
+
+    unitPrice: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    totalPrice: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+  },
+  { _id: false },
+);
+
+const inspirationImageSchema = new Schema(
+  {
+    mediaUrl: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    publicId: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+  },
+  { _id: false },
+);
+
 const eventSchema = new Schema(
   {
     customerId: {
@@ -64,7 +128,6 @@ const eventSchema = new Schema(
       maxlength: 100,
     },
 
-    // Selected organizer gallery image
     themeImageId: {
       type: Schema.Types.ObjectId,
       ref: 'OrganizerGallery',
@@ -75,6 +138,12 @@ const eventSchema = new Schema(
       type: String,
       trim: true,
       default: null,
+    },
+
+    // Images uploaded by customers as event inspiration.
+    inspirationImages: {
+      type: [inspirationImageSchema],
+      default: [],
     },
 
     budget: {
@@ -92,6 +161,17 @@ const eventSchema = new Schema(
       type: String,
       trim: true,
       maxlength: 2000,
+    },
+
+    selectedServices: {
+      type: [selectedEventServiceSchema],
+      default: [],
+    },
+
+    selectedServicesTotal: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
 
     visibility: {

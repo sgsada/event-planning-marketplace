@@ -5,7 +5,10 @@ import { ZodError } from 'zod';
 import {
   createOrganizerGallerySchema,
   updateOrganizerGallerySchema,
+  galleryOccasions,
 } from './organizer-gallery.validation.js';
+
+import type { GalleryOccasion } from './organizer-gallery.model.js';
 
 import {
   createOrganizerGalleryItem,
@@ -32,7 +35,65 @@ type GalleryRequest = Request & {
   file?: UploadedGalleryFile;
 };
 
-// Check organizer authentication
+type GalleryBody = Record<string, unknown>;
+
+// Convert multipart FormData values into the types expected by Zod.
+const normalizeGalleryBody = (body: unknown): GalleryBody => {
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    Array.isArray(body)
+  ) {
+    return {};
+  }
+
+  const normalized: GalleryBody = { ...body as GalleryBody };
+
+  // Convert packageItems JSON string into an array.
+  if (typeof normalized.packageItems === 'string') {
+    try {
+      normalized.packageItems = JSON.parse(normalized.packageItems);
+    } catch {
+      throw new Error('Package items must contain valid JSON');
+    }
+  }
+
+  // Convert numeric FormData values.
+  for (const field of ['packagePrice', 'birthdayNumber'] as const) {
+    const value = normalized[field];
+
+    if (typeof value === 'string') {
+      if (!value.trim() && field === 'birthdayNumber') {
+        normalized[field] = undefined;
+      } else if (value.trim()) {
+        const numberValue = Number(value);
+
+        if (!Number.isFinite(numberValue)) {
+          throw new Error(`${field} must be a valid number`);
+        }
+
+        normalized[field] = numberValue;
+      }
+    }
+  }
+
+  // Convert boolean FormData values.
+  for (const field of ['isActive', 'isCover'] as const) {
+    const value = normalized[field];
+
+    if (typeof value === 'string') {
+      if (value === 'true') {
+        normalized[field] = true;
+      } else if (value === 'false') {
+        normalized[field] = false;
+      }
+    }
+  }
+
+  return normalized;
+};
+
+// Check organizer authentication.
 const checkOrganizer = (req: Request, res: Response): boolean => {
   if (!req.user || req.user.role !== 'organizer') {
     res.status(403).json({
@@ -46,7 +107,7 @@ const checkOrganizer = (req: Request, res: Response): boolean => {
   return true;
 };
 
-// Safely get gallery ID
+// Safely get gallery ID.
 const getGalleryId = (req: Request): string | null => {
   const id = req.params.id;
 
@@ -57,7 +118,7 @@ const getGalleryId = (req: Request): string | null => {
   return id;
 };
 
-// PUBLIC GET: Customers can view an organizer's active gallery
+// PUBLIC GET: Customers can view an organizer's active gallery.
 export const getPublicGallery = async (
   req: Request,
   res: Response,
@@ -93,26 +154,40 @@ export const getPublicGallery = async (
   }
 };
 
-// PUBLIC GET: Customers can view active gallery items by birthday theme
+// PUBLIC GET: Customers can view active gallery items by occasion and theme.
 export const getPublicThemeGallery = async (
   req: Request,
   res: Response,
 ) => {
   try {
     const theme = req.params.theme;
+    const occasion = req.query.occasion;
 
     if (typeof theme !== 'string' || !theme.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Birthday theme is required',
+        message: 'Theme is required',
       });
     }
 
-    const gallery = await getPublicGalleryByTheme(theme);
+    if (
+      typeof occasion !== 'string' ||
+      !galleryOccasions.includes(occasion as GalleryOccasion)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid occasion is required',
+      });
+    }
+
+    const gallery = await getPublicGalleryByTheme(
+      theme,
+      occasion as GalleryOccasion,
+    );
 
     return res.status(200).json({
       success: true,
-      message: 'Theme gallery retrieved successfully',
+      message: 'Occasion theme gallery retrieved successfully',
       data: { gallery },
     });
   } catch (error) {
@@ -128,7 +203,7 @@ export const getPublicThemeGallery = async (
   }
 };
 
-// PRIVATE GET: Get logged-in organizer's gallery
+// PRIVATE GET: Get logged-in organizer's gallery.
 export const getMyGallery = async (
   req: Request,
   res: Response,
@@ -154,7 +229,7 @@ export const getMyGallery = async (
   }
 };
 
-// POST: Upload gallery image/video
+// POST: Upload gallery image/video with package details.
 export const createGalleryItem = async (
   req: GalleryRequest,
   res: Response,
@@ -165,7 +240,8 @@ export const createGalleryItem = async (
   try {
     if (!checkOrganizer(req, res)) return;
 
-    const input = createOrganizerGallerySchema.parse(req.body);
+    const normalizedBody = normalizeGalleryBody(req.body);
+    const input = createOrganizerGallerySchema.parse(normalizedBody);
 
     if (!req.file) {
       return res.status(400).json({
@@ -231,7 +307,7 @@ export const createGalleryItem = async (
   }
 };
 
-// PATCH: Update gallery item
+// PATCH: Update gallery item.
 export const updateGalleryItem = async (
   req: Request,
   res: Response,
@@ -248,7 +324,8 @@ export const updateGalleryItem = async (
       });
     }
 
-    const input = updateOrganizerGallerySchema.parse(req.body);
+    const normalizedBody = normalizeGalleryBody(req.body);
+    const input = updateOrganizerGallerySchema.parse(normalizedBody);
 
     const galleryItem = await updateOrganizerGalleryItem(
       req.user!.userId,
@@ -280,7 +357,7 @@ export const updateGalleryItem = async (
   }
 };
 
-// DELETE: Delete gallery item
+// DELETE: Delete gallery item.
 export const removeGalleryItem = async (
   req: Request,
   res: Response,

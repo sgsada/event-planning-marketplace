@@ -9,6 +9,7 @@ type UpdateOrganizerServiceInput = z.infer<
   typeof updateOrganizerServiceSchema
 >;
 
+// Create a service
 export const createService = async (
   organizerId: string,
   input: CreateOrganizerServiceInput,
@@ -30,10 +31,14 @@ export const getMyServices = async (organizerId: string) => {
 export const getPublicServices = async () => {
   const services = await OrganizerService.find({
     isActive: true,
-  }).sort({ createdAt: -1 }).lean();
+  })
+    .sort({ createdAt: -1 })
+    .lean();
 
   const organizerIds = [
-    ...new Set(services.map((service) => service.organizerId.toString())),
+    ...new Set(
+      services.map((service) => service.organizerId.toString()),
+    ),
   ];
 
   const organizers = await Organizer.find({
@@ -49,10 +54,12 @@ export const getPublicServices = async () => {
 
   return services.map((service) => ({
     ...service,
-    organizer: organizerMap.get(service.organizerId.toString()) || null,
+    organizer:
+      organizerMap.get(service.organizerId.toString()) || null,
   }));
 };
 
+// Organizer: Get one of my services
 export const getMyServiceById = async (
   organizerId: string,
   serviceId: string,
@@ -69,18 +76,12 @@ export const getMyServiceById = async (
   return service;
 };
 
+// Organizer: Update a service
 export const updateService = async (
   organizerId: string,
   serviceId: string,
   input: UpdateOrganizerServiceInput,
 ) => {
-  const update: Record<string, unknown> = { ...input };
-
-  if (input.pricingType === 'custom-quote') {
-    update.$unset = { price: 1 };
-    delete update.price;
-  }
-
   const service = await OrganizerService.findOneAndUpdate(
     {
       _id: serviceId,
@@ -88,9 +89,6 @@ export const updateService = async (
     },
     {
       $set: input,
-      ...(input.pricingType === 'custom-quote'
-        ? { $unset: { price: 1 } }
-        : {}),
     },
     {
       new: true,
@@ -105,6 +103,7 @@ export const updateService = async (
   return service;
 };
 
+// Organizer: Delete a service
 export const deleteService = async (
   organizerId: string,
   serviceId: string,
