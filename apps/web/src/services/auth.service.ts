@@ -57,7 +57,12 @@ export const loginUser = async (
 export const getCurrentUser = async (): Promise<AuthUser> => {
   const response = await api.get<AuthResponse>('/auth/me');
 
-  return response.data.data.user;
+  const user = response.data.data.user;
+
+  // Restore session tracking after a page refresh.
+  window.dispatchEvent(new Event('app:session-started'));
+
+  return user;
 };
 
 export const logoutUser = async (): Promise<void> => {

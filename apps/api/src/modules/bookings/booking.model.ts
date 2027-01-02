@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, type Document } from 'mongoose';
 
 export type BookingStatus =
@@ -115,26 +114,33 @@ const bookingSchema = new Schema<IBooking>(
   },
 );
 
+// Only actual quotation IDs must be unique.
+// Direct bookings without quotation IDs are allowed.
 bookingSchema.index(
   { quotationId: 1 },
   {
     unique: true,
     partialFilterExpression: {
-      quotationId: { $exists: true },
+      quotationId: { $type: 'objectId' },
     },
   },
 );
 
+// Prevent multiple bookings for the same original gallery package
+// by the same customer for the same event.
+//
+// Different packages for the same event are allowed.
+// Different events can use the same original package.
 bookingSchema.index(
   {
     customerId: 1,
-    customizationId: 1,
+    galleryPackageId: 1,
     eventId: 1,
   },
   {
     unique: true,
     partialFilterExpression: {
-      customizationId: { $exists: true },
+      galleryPackageId: { $type: 'objectId' },
     },
   },
 );

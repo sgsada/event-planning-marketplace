@@ -6,6 +6,22 @@ export interface CreateDirectBookingPayload {
   eventId: string;
 }
 
+export type DirectBookingStatus =
+  | 'pending-payment'
+  | 'confirmed'
+  | 'in-progress'
+  | 'completed'
+  | 'cancelled'
+  | 'payment-failed';
+
+export type DirectPaymentStatus =
+  | 'created'
+  | 'authorized'
+  | 'captured'
+  | 'failed'
+  | 'refunded'
+  | 'not-created';
+
 export interface DirectBooking {
   _id: string;
   customerId: string;
@@ -15,22 +31,24 @@ export interface DirectBooking {
   customizationId: string;
   amount: number;
   currency: string;
-  status:
-    | 'pending-payment'
-    | 'confirmed'
-    | 'in-progress'
-    | 'completed'
-    | 'cancelled'
-    | 'payment-failed';
+  status: DirectBookingStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DirectBookingResult {
+  booking: DirectBooking;
+  alreadyBooked: boolean;
+  alreadyPaid: boolean;
+  paymentStatus: DirectPaymentStatus;
+  message: string;
 }
 
 interface DirectBookingResponse {
   success: boolean;
   message: string;
   data: {
-    booking: DirectBooking;
+    booking: DirectBookingResult;
   };
 }
 
@@ -52,25 +70,27 @@ const unwrap = (value: unknown): unknown => {
   return result;
 };
 
+// Create or retrieve an existing direct booking.
 export const createDirectBooking = async (
   payload: CreateDirectBookingPayload,
-): Promise<DirectBooking> => {
+): Promise<DirectBookingResult> => {
   const response = await api.post<DirectBookingResponse>(
     '/bookings/direct',
     payload,
   );
 
   const result = unwrap(response) as {
-    booking?: DirectBooking;
+    booking?: DirectBookingResult;
   };
 
-  if (!result?.booking?._id) {
+  if (!result?.booking?.booking?._id) {
     throw new Error('The booking could not be created.');
   }
 
   return result.booking;
 };
 
+// Get customer bookings.
 export const getMyCustomerBookings = async (): Promise<
   DirectBooking[]
 > => {
@@ -93,6 +113,7 @@ export const getMyCustomerBookings = async (): Promise<
   return [];
 };
 
+// Cancel a booking.
 export const cancelDirectBooking = async (
   bookingId: string,
 ): Promise<void> => {

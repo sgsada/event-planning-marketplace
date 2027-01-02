@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, type Document } from 'mongoose';
 
 export type PaymentStatus =
@@ -38,7 +37,6 @@ const paymentSchema = new Schema<IPayment>(
       type: Schema.Types.ObjectId,
       ref: 'Booking',
       required: true,
-      index: true,
     },
 
     quotationId: {
@@ -118,6 +116,13 @@ const paymentSchema = new Schema<IPayment>(
   {
     timestamps: true,
   },
+);
+
+// One payment record per booking.
+// Failed payment retries update this same record.
+paymentSchema.index(
+  { bookingId: 1 },
+  { unique: true },
 );
 
 const Payment = mongoose.model<IPayment>(

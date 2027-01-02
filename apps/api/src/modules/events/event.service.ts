@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import Event from './event.model.js';
 import OrganizerGallery from '../organizers/organizer-gallery.model.js';
 import OrganizerService from '../organizer-services/organizer-service.model.js';
+import Booking from '../bookings/booking.model.js';
+import Payment from '../payments/payment.model.js';
 import AppError from '../../utils/app-error.js';
 import cloudinary from '../../config/cloudinary.js';
 
@@ -17,7 +19,27 @@ interface InspirationImage {
   publicId: string;
 }
 
-// Delete Cloudinary inspiration images safely.
+interface PublishEventOptions {
+  confirmDuplicate?: boolean;
+}
+
+const normalizeText = (value?: string | null): string =>
+  (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const getDateKey = (value?: Date | string | null): string => {
+  if (!value) return '';
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return '';
+
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+};
+
 const cleanupInspirationImages = async (
   images: InspirationImage[],
 ): Promise<void> => {
@@ -76,7 +98,6 @@ const validateThemeImage = async (
   };
 };
 
-// Retrieve active services and calculate prices on the server.
 const resolveSelectedServices = async (serviceIds: string[]) => {
   if (serviceIds.length === 0) {
     return {
@@ -146,13 +167,53 @@ const resolveSelectedServices = async (serviceIds: string[]) => {
   };
 };
 
+// FIND DUPLICATE EVENT DURING CREATE
+// Same customer + person + date + venue + theme is a duplicate.
+const findDuplicateEventForCustomer = async (
+  customerId: string,
+  data: CreateEventInput,
+) => {
+  const personName = normalizeText(data.birthdayPersonName);
+  const eventDate = getDateKey(data.eventDate);
+  const venueAddress = normalizeText(data.venueAddress);
+  const theme = normalizeText(data.theme);
+
+  if (!personName || !eventDate || !venueAddress || !theme) {
+    return null;
+  }
+
+  const customerEvents = await Event.find({ customerId });
+
+  return (
+    customerEvents.find((event) =>
+      normalizeText(event.birthdayPersonName) === personName &&
+      getDateKey(event.eventDate) === eventDate &&
+      normalizeText(event.venueAddress) === venueAddress &&
+      normalizeText(event.theme) === theme
+    ) ?? null
+  );
+};
+
 // CREATE EVENT
+// Different themes are allowed for the same person, date and venue.
 export const createEvent = async (
   customerId: string,
   data: CreateEventInput,
   inspirationImages: InspirationImage[] = [],
 ) => {
   try {
+    const duplicate = await findDuplicateEventForCustomer(
+      customerId,
+      data,
+    );
+
+    if (duplicate) {
+      throw new AppError(
+        'An event with the same person, date, venue and theme already exists. Please use your existing event instead of creating another.',
+        409,
+      );
+    }
+
     const {
       themeImageId,
       selectedServiceIds,
@@ -277,8 +338,9 @@ export const updateEvent = async (
       removeInspirationImageIds.includes(image.publicId),
     );
 
-    const remainingImages = existingImages.filter((image) =>
-      !removeInspirationImageIds.includes(image.publicId),
+    const remainingImages = existingImages.filter(
+      (image) =>
+        !removeInspirationImageIds.includes(image.publicId),
     );
 
     if (remainingImages.length + newInspirationImages.length > 5) {
@@ -295,12 +357,10 @@ export const updateEvent = async (
 
     await event.save();
 
-    // Delete removed images only after successful database save.
     await cleanupInspirationImages(imagesToRemove);
 
     return event;
   } catch (error) {
-    // Newly uploaded images are not retained if update fails.
     await cleanupInspirationImages(newInspirationImages);
     throw error;
   }
@@ -387,10 +447,68 @@ export const getAvailableEventById = async (eventId: string) => {
   return event;
 };
 
+// FIND AN EXISTING EVENT WITH THE SAME PERSON, DATE, VENUE AND THEME.
+const findDuplicateEvent = async (
+  eventId: string,
+  customerId: string,
+) => {
+  const event = await getEventById(eventId, customerId);
+
+  const personName = normalizeText(event.birthdayPersonName);
+  const eventDate = getDateKey(event.eventDate);
+  const venueAddress = normalizeText(event.venueAddress);
+  const theme = normalizeText(event.theme);
+
+  if (!personName || !eventDate || !venueAddress || !theme) {
+    return null;
+  }
+
+  const events = await Event.find({
+    _id: { $ne: event._id },
+    customerId,
+  });
+
+  const duplicate = events.find((candidate) =>
+    normalizeText(candidate.birthdayPersonName) === personName &&
+    getDateKey(candidate.eventDate) === eventDate &&
+    normalizeText(candidate.venueAddress) === venueAddress &&
+    normalizeText(candidate.theme) === theme
+  );
+
+  if (!duplicate) {
+    return null;
+  }
+
+  const bookings = await Booking.find({
+    customerId,
+    eventId: duplicate._id,
+  }).select('_id');
+
+  const bookingIds = bookings.map((booking) => booking._id);
+
+  const capturedPayment = bookingIds.length > 0
+    ? await Payment.findOne({
+        bookingId: { $in: bookingIds },
+        status: 'captured',
+      }).select('_id')
+    : null;
+
+  return {
+    eventId: duplicate._id,
+    birthdayPersonName: duplicate.birthdayPersonName,
+    eventDate: duplicate.eventDate,
+    venueAddress: duplicate.venueAddress,
+    status: duplicate.status,
+    visibility: duplicate.visibility,
+    paymentCompleted: Boolean(capturedPayment),
+  };
+};
+
 // PUBLISH EVENT
 export const publishEvent = async (
   eventId: string,
   customerId: string,
+  options: PublishEventOptions = {},
 ) => {
   const event = await getEventById(eventId, customerId);
 
@@ -425,10 +543,6 @@ export const publishEvent = async (
     throw new AppError('Please provide the venue address.', 400);
   }
 
-  if (!event.guestCount) {
-    throw new AppError('Please provide the guest count.', 400);
-  }
-
   if (!event.theme) {
     throw new AppError('Please provide the event theme.', 400);
   }
@@ -440,10 +554,29 @@ export const publishEvent = async (
     );
   }
 
+  const duplicate = await findDuplicateEvent(eventId, customerId);
+
+  if (duplicate && !options.confirmDuplicate) {
+    return {
+      published: false,
+      duplicateFound: true,
+      duplicate,
+      message: duplicate.paymentCompleted
+        ? 'A matching event with the same theme already exists and payment for that event has been completed. Do you still want to publish this event?'
+        : 'A matching event with the same theme already exists. Payment for that event has not been completed. Do you still want to publish this event?',
+    };
+  }
+
   event.status = 'planning';
   event.visibility = 'public';
 
   await event.save();
 
-  return event;
+  return {
+    published: true,
+    duplicateFound: Boolean(duplicate),
+    duplicate,
+    event,
+    message: 'Event published successfully. Organisers can now view it.',
+  };
 };

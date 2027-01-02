@@ -1,3 +1,4 @@
+
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import HomePage from '../pages/HomePage';
@@ -33,15 +34,17 @@ import OrganizerPaymentsPage from '../pages/organizer/OrganizerPaymentsPage';
 
 import ProtectedRoute from './ProtectedRoute';
 import ExploreEventsPage from '../pages/ExploreEventsPage';
+import SessionExpiredModal from '../components/SessionExpiredModal';
 
 function AppRouter() {
   return (
     <BrowserRouter>
+      <SessionExpiredModal />
+
       <Routes>
         {/* Public routes */}
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
-
           <Route path="/home" element={<ExploreEventsPage />} />
           <Route path="/events" element={<ExploreEventsPage />} />
 

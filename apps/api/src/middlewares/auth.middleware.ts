@@ -15,27 +15,78 @@ declare global {
   }
 }
 
+const getCookieToken = (req: Request): string | undefined => {
+  // First try cookie-parser, if configured.
+  const parsedToken = req.cookies?.accessToken;
+
+  if (typeof parsedToken === 'string' && parsedToken.trim()) {
+    return parsedToken.trim();
+  }
+
+  // Fallback: read the raw Cookie request header.
+  const cookieHeader = req.headers.cookie;
+
+  if (!cookieHeader) {
+    return undefined;
+  }
+
+  const cookies = cookieHeader.split(';');
+
+  for (const cookie of cookies) {
+    const separatorIndex = cookie.indexOf('=');
+
+    if (separatorIndex === -1) {
+      continue;
+    }
+
+    const name = cookie.slice(0, separatorIndex).trim();
+    const value = cookie.slice(separatorIndex + 1).trim();
+
+    if (name === 'accessToken' && value) {
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    }
+  }
+
+  return undefined;
+};
+
 const authMiddleware = (
   req: Request,
   _res: Response,
   next: NextFunction,
 ): void => {
   try {
-    // Prefer the HTTP-only cookie used by the frontend.
-    // Fall back to the Bearer token used by API clients.
     const authHeader = req.headers.authorization;
 
     const bearerToken = authHeader?.startsWith('Bearer ')
       ? authHeader.slice(7).trim()
       : undefined;
 
-    const token = req.cookies?.accessToken || bearerToken;
+    const token = getCookieToken(req) || bearerToken;
 
     if (!token) {
-      throw new AppError('Authentication required. Please log in.', 401);
+      throw new AppError(
+        'Authentication required. Please log in.',
+        401,
+      );
     }
 
     const decoded = verifyAccessToken(token);
+
+    if (
+      !decoded ||
+      !decoded.userId ||
+      !['customer', 'organizer'].includes(decoded.role)
+    ) {
+      throw new AppError(
+        'Invalid or expired authentication token.',
+        401,
+      );
+    }
 
     req.user = {
       userId: decoded.userId,
@@ -49,7 +100,12 @@ const authMiddleware = (
       return;
     }
 
-    next(new AppError('Invalid or expired authentication token.', 401));
+    next(
+      new AppError(
+        'Invalid or expired authentication token. Please log in again.',
+        401,
+      ),
+    );
   }
 };
 

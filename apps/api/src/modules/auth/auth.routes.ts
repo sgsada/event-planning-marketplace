@@ -8,6 +8,7 @@ import {
   logout,
   forgotPassword,
   resetPassword,
+  refreshSession,
 } from './auth.controller.js';
 
 import authMiddleware from '../../middlewares/auth.middleware.js';
@@ -28,13 +29,20 @@ authRouter.post('/register', register);
 // Customer and organizer login
 authRouter.post('/login', login);
 
-// Forgot password - request password reset email
+// Refresh access and refresh tokens
+// Do not add authMiddleware here.
+authRouter.post('/refresh', refreshSession);
+
+// Forgot password
 authRouter.post('/forgot-password', forgotPassword);
 
-// Reset password - submit new password using reset token
+// Reset password
 authRouter.post('/reset-password', resetPassword);
 
+// Logout
 authRouter.post('/logout', logout);
+
+// Get current authenticated user
 authRouter.get('/me', authMiddleware, getMe);
 
 export default authRouter;

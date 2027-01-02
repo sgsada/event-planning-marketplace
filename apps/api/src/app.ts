@@ -1,4 +1,3 @@
-
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -7,6 +6,9 @@ import cookieParser from 'cookie-parser';
 import apiRouter from './routes/index.js';
 import notFoundMiddleware from './middlewares/not-found.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
+
+import { env } from './config/env.js';
+
 import { processRazorpayWebhook } from './modules/payments/payment.service.js';
 
 const app = express();
@@ -17,7 +19,7 @@ app.use(helmet());
 // Cross-origin resource sharing
 app.use(
   cors({
-    origin: 'http://localhost:5173',
+    origin: env.CLIENT_URL.replace(/\/$/, ''),
     credentials: true,
   }),
 );
@@ -38,7 +40,10 @@ app.post(
         return;
       }
 
-      const result = await processRazorpayWebhook(req.body, signature);
+      const result = await processRazorpayWebhook(
+        req.body,
+        signature,
+      );
 
       res.status(200).json({
         success: true,

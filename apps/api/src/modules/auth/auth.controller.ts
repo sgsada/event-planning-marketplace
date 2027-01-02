@@ -9,6 +9,9 @@ import { env } from '../../config/env.js';
 import {
   registerUser,
   loginUser,
+  createRefreshSession,
+  refreshUserSession,
+  revokeRefreshSession,
 } from './auth.service.js';
 
 import {
@@ -21,7 +24,11 @@ import {
 import { sendPasswordResetEmail } from './email.service.js';
 
 import { generateAccessToken } from '../../utils/jwt.js';
-import { accessTokenCookieOptions } from '../../config/cookie.js';
+
+import {
+  accessTokenCookieOptions,
+  refreshTokenCookieOptions,
+} from '../../config/cookie.js';
 
 import User from './user.model.js';
 import AppError from '../../utils/app-error.js';
@@ -34,15 +41,12 @@ export const register = async (
 ): Promise<void> => {
   try {
     const validatedData = registerSchema.parse(req.body);
-
     const user = await registerUser(validatedData);
 
     res.status(201).json({
       success: true,
       message: 'Account registered successfully.',
-      data: {
-        user,
-      },
+      data: { user },
     });
   } catch (error) {
     next(error);
@@ -57,25 +61,55 @@ export const login = async (
 ): Promise<void> => {
   try {
     const validatedData = loginSchema.parse(req.body);
-
     const user = await loginUser(validatedData);
 
-    const accessToken = generateAccessToken({
+    const payload = {
       userId: user.id,
       role: user.role,
-    });
+    };
 
-    res.cookie(
-      'accessToken',
-      accessToken,
-      accessTokenCookieOptions,
-    );
+    const accessToken = generateAccessToken(payload);
+    const refreshToken = await createRefreshSession(user.id);
+
+    res.cookie('accessToken', accessToken, accessTokenCookieOptions);
+    res.cookie('refreshToken', refreshToken, refreshTokenCookieOptions);
 
     res.status(200).json({
       success: true,
       message: 'Login successful.',
+      data: { user },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Refresh access and refresh tokens
+export const refreshSession = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const refreshToken = req.cookies?.refreshToken;
+
+    if (!refreshToken) {
+      throw new AppError(
+        'Session expired. Please log in again.',
+        401,
+      );
+    }
+
+    const result = await refreshUserSession(refreshToken);
+
+    res.cookie('accessToken', result.accessToken, accessTokenCookieOptions);
+    res.cookie('refreshToken', result.refreshToken, refreshTokenCookieOptions);
+
+    res.status(200).json({
+      success: true,
+      message: 'Session refreshed successfully.',
       data: {
-        user,
+        user: result.user,
       },
     });
   } catch (error) {
@@ -96,7 +130,6 @@ export const forgotPassword = async (
       email: validatedData.email,
     }).select('+passwordResetTokenHash +passwordResetExpires');
 
-    // Do not reveal whether an email is registered.
     if (!user) {
       res.status(200).json({
         success: true,
@@ -106,15 +139,12 @@ export const forgotPassword = async (
       return;
     }
 
-    // Generate a secure random token.
     const resetToken = randomBytes(32).toString('hex');
 
-    // Store only the SHA-256 hash.
     const resetTokenHash = createHash('sha256')
       .update(resetToken)
       .digest('hex');
 
-    // Token expires after 15 minutes.
     user.passwordResetTokenHash = resetTokenHash;
     user.passwordResetExpires = new Date(
       Date.now() + 15 * 60 * 1000,
@@ -129,10 +159,8 @@ export const forgotPassword = async (
     try {
       await sendPasswordResetEmail(user.email, resetUrl);
     } catch (emailError) {
-      // Remove the token if the email could not be sent.
       user.passwordResetTokenHash = undefined;
       user.passwordResetExpires = undefined;
-
       await user.save();
 
       throw emailError;
@@ -157,18 +185,18 @@ export const resetPassword = async (
   try {
     const validatedData = resetPasswordSchema.parse(req.body);
 
-    // Hash the received token to compare with the database.
     const resetTokenHash = createHash('sha256')
       .update(validatedData.token)
       .digest('hex');
 
-    // Find a user with a matching, unexpired reset token.
     const user = await User.findOne({
       passwordResetTokenHash: resetTokenHash,
       passwordResetExpires: {
         $gt: new Date(),
       },
-    }).select('+passwordResetTokenHash +passwordResetExpires');
+    }).select(
+      '+passwordResetTokenHash +passwordResetExpires +refreshTokenHash +refreshTokenExpires',
+    );
 
     if (!user) {
       throw new AppError(
@@ -177,17 +205,29 @@ export const resetPassword = async (
       );
     }
 
-    // Hash the new password using the existing bcrypt settings.
     user.password = await bcrypt.hash(
       validatedData.password,
       12,
     );
 
-    // Clear reset token so it cannot be reused.
     user.passwordResetTokenHash = undefined;
     user.passwordResetExpires = undefined;
 
+    // Invalidate existing refresh sessions after password reset.
+    user.refreshTokenHash = undefined;
+    user.refreshTokenExpires = undefined;
+
     await user.save();
+
+    res.clearCookie('accessToken', {
+      ...accessTokenCookieOptions,
+      maxAge: undefined,
+    });
+
+    res.clearCookie('refreshToken', {
+      ...refreshTokenCookieOptions,
+      maxAge: undefined,
+    });
 
     res.status(200).json({
       success: true,
@@ -207,15 +247,19 @@ export const getMe = async (
 ): Promise<void> => {
   try {
     if (!req.user) {
-      throw new Error('Authenticated user information is missing.');
+      throw new AppError(
+        'Authenticated user information is missing.',
+        401,
+      );
     }
 
-    const user = await User.findById(req.user.userId).select(
-      '-password',
-    );
+    const user = await User.findById(req.user.userId).select('-password');
 
     if (!user || user.status !== 'active') {
-      throw new AppError('User account not found or inactive.', 401);
+      throw new AppError(
+        'User account not found or inactive.',
+        401,
+      );
     }
 
     res.status(200).json({
@@ -238,17 +282,29 @@ export const getMe = async (
 };
 
 // Logout user
-export const logout = (
-  _req: Request,
+export const logout = async (
+  req: Request,
   res: Response,
-): void => {
-  res.clearCookie('accessToken', {
-    ...accessTokenCookieOptions,
-    maxAge: undefined,
-  });
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    await revokeRefreshSession(req.cookies?.refreshToken);
 
-  res.status(200).json({
-    success: true,
-    message: 'Logout successful.',
-  });
+    res.clearCookie('accessToken', {
+      ...accessTokenCookieOptions,
+      maxAge: undefined,
+    });
+
+    res.clearCookie('refreshToken', {
+      ...refreshTokenCookieOptions,
+      maxAge: undefined,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Logout successful.',
+    });
+  } catch (error) {
+    next(error);
+  }
 };

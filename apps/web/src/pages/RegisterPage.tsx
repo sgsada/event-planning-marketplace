@@ -506,7 +506,7 @@ function RegisterPage() {
                     mb: 0.5,
                   }}
                 >
-                  Create Customer Account
+                  Create Your Account
                 </Typography>
 
                 <Typography

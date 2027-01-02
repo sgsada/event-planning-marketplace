@@ -77,6 +77,16 @@ export interface CreateEventPayload {
   status?: 'draft' | 'planning';
 }
 
+export interface DuplicateEventInfo {
+  eventId: string;
+  birthdayPersonName?: string;
+  eventDate?: string;
+  venueAddress?: string;
+  status: BirthdayEvent['status'];
+  visibility: BirthdayEvent['visibility'];
+  paymentCompleted: boolean;
+}
+
 interface EventsResponse {
   success: boolean;
   data: BirthdayEvent[];
@@ -86,6 +96,16 @@ interface EventResponse {
   success: boolean;
   message: string;
   data: BirthdayEvent;
+}
+
+export interface PublishEventResponse {
+  success: boolean;
+  requiresConfirmation: boolean;
+  message: string;
+  data: {
+    duplicate?: DuplicateEventInfo | null;
+    event?: BirthdayEvent;
+  };
 }
 
 const createEventFormData = (
@@ -171,11 +191,15 @@ export const deleteEvent = async (eventId: string): Promise<void> => {
   await api.delete(`/events/${eventId}`);
 };
 
+// First call checks for duplicates.
+// Pass true only after the customer confirms publishing anyway.
 export const publishEvent = async (
   eventId: string,
-): Promise<EventResponse> => {
-  const response = await api.patch<EventResponse>(
+  confirmDuplicate = false,
+): Promise<PublishEventResponse> => {
+  const response = await api.patch<PublishEventResponse>(
     `/events/${eventId}/publish`,
+    { confirmDuplicate },
   );
 
   return response.data;

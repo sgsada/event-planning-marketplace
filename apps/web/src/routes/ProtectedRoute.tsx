@@ -1,7 +1,15 @@
 
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
-import { getCurrentUser, type AuthUser } from '../services/auth.service';
+import {
+  Navigate,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
+
+import {
+  getCurrentUser,
+  type AuthUser,
+} from '../services/auth.service';
 
 interface ProtectedRouteProps {
   allowedRole?: 'customer' | 'organizer';
@@ -12,22 +20,36 @@ function ProtectedRoute({ allowedRole }: ProtectedRouteProps) {
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
+  const location = useLocation();
+
   useEffect(() => {
+    let isMounted = true;
+
     const verifyUser = async () => {
       try {
         const currentUser = await getCurrentUser();
-        console.log('Logged-in user:', currentUser);
-console.log('Logged-in role:', currentUser.role);
+
+        if (!isMounted) return;
+
         setUser(currentUser);
         setIsAuthenticated(true);
       } catch {
+        if (!isMounted) return;
+
+        setUser(null);
         setIsAuthenticated(false);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     void verifyUser();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   if (loading) {
@@ -35,7 +57,13 @@ console.log('Logged-in role:', currentUser.role);
   }
 
   if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location }}
+      />
+    );
   }
 
   if (allowedRole && user.role !== allowedRole) {
@@ -43,7 +71,7 @@ console.log('Logged-in role:', currentUser.role);
       <Navigate
         to={
           user.role === 'customer'
-            ? '/customer/dashboard'
+            ? '/customer/home'
             : '/organizer/dashboard'
         }
         replace

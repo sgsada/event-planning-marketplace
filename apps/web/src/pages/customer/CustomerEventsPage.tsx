@@ -36,6 +36,7 @@ import {
   type BirthdayEvent,
   type CreateEventPayload,
   type EventOccasion,
+  type DuplicateEventInfo,
 } from '../../services/event.service';
 
 import {
@@ -57,6 +58,17 @@ interface SelectedThemePhoto {
   theme: string;
 }
 
+interface SelectedThemePackageItem {
+  _id?: string;
+  sourceItemId?: string;
+  serviceId?: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  isIncluded: boolean;
+}
+
 interface SelectedThemePackage {
   _id: string;
   customizationId: string;
@@ -67,6 +79,7 @@ interface SelectedThemePackage {
   theme?: string;
   mediaUrl: string;
   packagePrice: number;
+  packageItems?: SelectedThemePackageItem[];
   isCustomised?: boolean;
 }
 
@@ -91,7 +104,6 @@ interface EventFormState {
   eventDate: string;
   eventTime: string;
   venueAddress: string;
-  guestCount: string;
   theme: string;
   venueType: 'indoor' | 'outdoor' | 'not-decided';
   additionalRequirements: string;
@@ -131,9 +143,8 @@ const initialFormData: EventFormState = {
   birthdayPersonName: '',
   age: '',
   eventDate: '',
-  eventTime: '',
+  eventTime: '18:00',
   venueAddress: '',
-  guestCount: '',
   theme: '',
   venueType: 'not-decided',
   additionalRequirements: '',
@@ -149,6 +160,200 @@ const occasionOptions: { value: EventOccasion; label: string }[] = [
   { value: 'corporate-event', label: 'Corporate Event' },
   { value: 'other', label: 'Other' },
 ];
+
+const hourOptions = Array.from({ length: 12 }, (_, index) =>
+  String(index + 1).padStart(2, '0'),
+);
+
+const minuteOptions = Array.from({ length: 12 }, (_, index) =>
+  String(index * 5).padStart(2, '0'),
+);
+
+const parseEventTime = (value: string) => {
+  if (!value) {
+    return { hour: '06', minute: '00', period: 'PM' };
+  }
+
+  const [hourPart = '18', minutePart = '00'] = value.split(':');
+  const hourNumber = Number(hourPart);
+
+  if (!Number.isFinite(hourNumber)) {
+    return { hour: '06', minute: '00', period: 'PM' };
+  }
+
+  const period = hourNumber >= 12 ? 'PM' : 'AM';
+  const displayHour = hourNumber % 12 || 12;
+
+  return {
+    hour: String(displayHour).padStart(2, '0'),
+    minute: String(minutePart).padStart(2, '0'),
+    period,
+  };
+};
+
+const formatEventTime = (
+  hour: string,
+  minute: string,
+  period: string,
+) => {
+  let hourNumber = Number(hour);
+
+  if (period === 'AM' && hourNumber === 12) {
+    hourNumber = 0;
+  } else if (period === 'PM' && hourNumber !== 12) {
+    hourNumber += 12;
+  }
+
+  return `${String(hourNumber).padStart(2, '0')}:${minute}`;
+};
+
+const formatDisplayTime = (value: string) => {
+  if (!value) return '';
+
+  const parsed = parseEventTime(value);
+  return `${parsed.hour}:${parsed.minute} ${parsed.period}`;
+};
+
+const formatPrice = (value: number) =>
+  Number(value || 0).toLocaleString('en-IN');
+
+const normalizeText = (value?: string | null) =>
+  (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const getDateKey = (value?: string | Date | null) => {
+  if (!value) return '';
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return '';
+
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+};
+
+const EventTimeField = ({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) => {
+  const selected = parseEventTime(value);
+
+  const updateTime = (
+    hour: string,
+    minute: string,
+    period: string,
+  ) => {
+    onChange(formatEventTime(hour, minute, period));
+  };
+
+  const fieldSx = {
+    '& .MuiOutlinedInput-root': {
+      borderRadius: 2,
+      bgcolor: '#FFFBFD',
+    },
+    '& .MuiInputLabel-root': {
+      color: '#7B2D62',
+    },
+  };
+
+  return (
+    <Box>
+      <Typography
+        sx={{
+          fontSize: 14,
+          fontWeight: 700,
+          color: '#542044',
+          mb: 1,
+        }}
+      >
+        Event Time *
+      </Typography>
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr 0.9fr',
+          gap: 1,
+        }}
+      >
+        <TextField
+          select
+          fullWidth
+          label="Hour"
+          value={selected.hour}
+          onChange={(event) =>
+            updateTime(
+              event.target.value,
+              selected.minute,
+              selected.period,
+            )
+          }
+          sx={fieldSx}
+        >
+          {hourOptions.map((hour) => (
+            <MenuItem key={hour} value={hour}>
+              {hour}
+            </MenuItem>
+          ))}
+        </TextField>
+
+        <TextField
+          select
+          fullWidth
+          label="Minute"
+          value={selected.minute}
+          onChange={(event) =>
+            updateTime(
+              selected.hour,
+              event.target.value,
+              selected.period,
+            )
+          }
+          sx={fieldSx}
+        >
+          {minuteOptions.map((minute) => (
+            <MenuItem key={minute} value={minute}>
+              {minute}
+            </MenuItem>
+          ))}
+        </TextField>
+
+        <TextField
+          select
+          fullWidth
+          label="AM / PM"
+          value={selected.period}
+          onChange={(event) =>
+            updateTime(
+              selected.hour,
+              selected.minute,
+              event.target.value,
+            )
+          }
+          sx={fieldSx}
+        >
+          <MenuItem value="AM">AM</MenuItem>
+          <MenuItem value="PM">PM</MenuItem>
+        </TextField>
+      </Box>
+
+      <Typography
+        sx={{
+          mt: 0.75,
+          fontSize: 12,
+          color: 'text.secondary',
+        }}
+      >
+        Select when your decoration should be ready for the event.
+      </Typography>
+    </Box>
+  );
+};
 
 const loadRazorpayScript = async (): Promise<boolean> => {
   if (window.Razorpay) return true;
@@ -254,6 +459,7 @@ const CustomerEventsPage = () => {
 
   const [events, setEvents] = useState<BirthdayEvent[]>([]);
   const [customerBookings, setCustomerBookings] = useState<DirectBooking[]>([]);
+  const [publishErrorDialog, setPublishErrorDialog] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -267,6 +473,10 @@ const CustomerEventsPage = () => {
   const [customEventStep, setCustomEventStep] = useState<'details' | 'review'>(
     'details',
   );
+
+  const [packageBookingStep, setPackageBookingStep] = useState<
+    'details' | 'review'
+  >('details');
 
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
@@ -288,6 +498,15 @@ const CustomerEventsPage = () => {
   const [paymentInProgress, setPaymentInProgress] = useState(false);
 
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  const [duplicateEvent, setDuplicateEvent] =
+    useState<DuplicateEventInfo | null>(null);
+
+  const [duplicatePublishEventId, setDuplicatePublishEventId] =
+    useState<string | null>(null);
+
+  const [duplicatePublishMessage, setDuplicatePublishMessage] =
+    useState('');
 
   useEffect(() => {
     const previews = inspirationFiles.map((file) =>
@@ -356,10 +575,6 @@ const CustomerEventsPage = () => {
           : '',
         eventTime: returned.formData.eventTime || '',
         venueAddress: returned.formData.venueAddress || '',
-        guestCount:
-          returned.formData.guestCount !== undefined
-            ? String(returned.formData.guestCount)
-            : '',
         theme: returned.formData.theme || '',
         venueType: returned.formData.venueType || 'not-decided',
         additionalRequirements:
@@ -383,6 +598,7 @@ const CustomerEventsPage = () => {
 
     if (state.selectedThemePackage) {
       setSelectedThemePackage(state.selectedThemePackage);
+      setPackageBookingStep('details');
 
       if (!state.selectedThemePhoto) {
         setSelectedThemePhoto({
@@ -417,6 +633,7 @@ const CustomerEventsPage = () => {
       setPendingBookingId(null);
       setInspirationFiles([]);
       setCustomEventStep('details');
+      setPackageBookingStep('details');
       setPackageBookingDialogOpen(false);
       setCustomEventDialogOpen(true);
     }
@@ -445,6 +662,7 @@ const CustomerEventsPage = () => {
     setPendingBookingId(null);
     setInspirationFiles([]);
     setCustomEventStep('details');
+    setPackageBookingStep('details');
     setFormError('');
     setErrorMessage('');
     setSuccessMessage('');
@@ -462,10 +680,6 @@ const CustomerEventsPage = () => {
         : '',
       eventTime: event.eventTime || '',
       venueAddress: event.venueAddress || '',
-      guestCount:
-        event.guestCount !== undefined
-          ? String(event.guestCount)
-          : '',
       theme: event.theme || '',
       venueType: event.venueType || 'not-decided',
       additionalRequirements: event.additionalRequirements || '',
@@ -503,6 +717,7 @@ const CustomerEventsPage = () => {
   const handleClosePackageDialog = () => {
     if (saving || paymentInProgress) return;
     setPackageBookingDialogOpen(false);
+    setPackageBookingStep('details');
     setFormError('');
   };
 
@@ -577,10 +792,6 @@ const CustomerEventsPage = () => {
       return 'Please enter the event venue address.';
     }
 
-    if (!formData.guestCount || Number(formData.guestCount) < 1) {
-      return 'Please enter a valid guest count.';
-    }
-
     if (!formData.theme.trim()) {
       return 'Please select or enter an event theme.';
     }
@@ -595,7 +806,6 @@ const CustomerEventsPage = () => {
     ...(formData.eventDate ? { eventDate: formData.eventDate } : {}),
     eventTime: formData.eventTime,
     venueAddress: formData.venueAddress.trim(),
-    guestCount: Number(formData.guestCount),
     theme: formData.theme.trim(),
     ...(selectedThemePhoto?._id
       ? { themeImageId: selectedThemePhoto._id }
@@ -676,6 +886,7 @@ const CustomerEventsPage = () => {
             setPendingBookingId(null);
             setPaymentInProgress(false);
             setPackageBookingDialogOpen(false);
+            setPackageBookingStep('details');
             setSelectedThemePackage(null);
             setSelectedThemePhoto(null);
 
@@ -728,16 +939,60 @@ const CustomerEventsPage = () => {
     }
   };
 
-  const handlePackageBooking = async () => {
-    if (!selectedThemePackage?.customizationId) {
-      throw new Error(
-        'The customised package information is missing. Please select your package again.',
-      );
-    }
+  // Reuse a customer's existing event when person, date and venue match.
+  const findMatchingCustomerEvent = (): BirthdayEvent | undefined => {
+  const personName = normalizeText(formData.birthdayPersonName);
+  const eventDate = getDateKey(formData.eventDate);
+  const venueAddress = normalizeText(formData.venueAddress);
+  const selectedTheme = normalizeText(formData.theme);
 
-    let bookingId = pendingBookingId;
+  if (!personName || !eventDate || !venueAddress || !selectedTheme) {
+    return undefined;
+  }
 
-    if (!bookingId) {
+  return events.find((event) => (
+    normalizeText(event.birthdayPersonName) === personName &&
+    getDateKey(event.eventDate) === eventDate &&
+    normalizeText(event.venueAddress) === venueAddress &&
+    normalizeText(event.theme) === selectedTheme
+  ));
+};
+
+const findMatchingPackageEvent = (): BirthdayEvent | undefined => {
+  const personName = normalizeText(formData.birthdayPersonName);
+  const eventDate = getDateKey(formData.eventDate);
+  const venueAddress = normalizeText(formData.venueAddress);
+
+  if (!personName || !eventDate || !venueAddress) {
+    return undefined;
+  }
+
+  return events.find(
+    (event) =>
+      normalizeText(event.birthdayPersonName) === personName &&
+      getDateKey(event.eventDate) === eventDate &&
+      normalizeText(event.venueAddress) === venueAddress,
+  );
+};
+
+const handlePackageBooking = async () => {
+  if (!selectedThemePackage?.customizationId) {
+    throw new Error(
+      'The customised package information is missing. Please select your package again.',
+    );
+  }
+
+  // Reuse an event with matching person, date and venue.
+  // Theme is intentionally excluded from package booking matching.
+  let matchingEvent = findMatchingPackageEvent();
+
+  let bookingId = pendingBookingId;
+
+  if (!bookingId) {
+    let eventId = matchingEvent?._id;
+
+    // If no matching event exists, create a draft event automatically.
+    if (!eventId) {
       const eventResponse = await createEvent({
         ...getEventPayload(),
         status: 'draft',
@@ -747,86 +1002,153 @@ const CustomerEventsPage = () => {
 
       if (!createdEvent?._id) {
         throw new Error(
-          'The event was created, but its ID was not returned by the server.',
+          'The event could not be created. Please try again.',
         );
       }
 
-      const booking = await createDirectBooking({
-        customizationId: selectedThemePackage.customizationId,
-        eventId: createdEvent._id,
-      });
+      eventId = createdEvent._id;
 
-      if (!booking?._id) {
-        throw new Error(
-          'The booking was created, but its ID was not returned by the server.',
-        );
-      }
-
-      bookingId = booking._id;
-      setPendingBookingId(bookingId);
-      await fetchCustomerBookings();
+      await fetchEvents();
     }
 
-    await startRazorpayPayment(bookingId);
-  };
+    // Backend checks for an existing booking for the same original
+    // package, customer, person, date and venue.
+    const bookingResult = await createDirectBooking({
+      customizationId: selectedThemePackage.customizationId,
+      eventId,
+    });
 
-  const handleCustomEventSubmit = async (
-    event: FormEvent<HTMLFormElement>,
-  ) => {
-    event.preventDefault();
+    const booking = bookingResult.booking;
 
-    setFormError('');
+    if (!booking?._id) {
+      throw new Error(
+        'The booking response did not contain a valid booking ID.',
+      );
+    }
 
-    // First submission validates the details and opens the review step.
-    if (customEventStep === 'details') {
-      const validationError = validateForm(false);
+    // Never charge again if payment has already been captured.
+    if (
+      bookingResult.alreadyPaid ||
+      bookingResult.paymentStatus === 'captured'
+    ) {
+      setPendingBookingId(null);
+      setPackageBookingDialogOpen(false);
+      setPackageBookingStep('details');
+      setSelectedThemePackage(null);
+      setSelectedThemePhoto(null);
 
-      if (validationError) {
-        setFormError(validationError);
-        return;
-      }
+      setSuccessMessage(
+        bookingResult.message ||
+          'Payment for this package and event has already been completed. No additional payment is required.',
+      );
 
-      setCustomEventStep('review');
+      await refreshPageData();
       return;
     }
 
-    // Saving happens only after the customer confirms the review.
-    setErrorMessage('');
-    setSuccessMessage('');
+    bookingId = booking._id;
+    setPendingBookingId(bookingId);
 
-    try {
-      setSaving(true);
+    await fetchCustomerBookings();
+  }
 
-      const payload = getEventPayload();
+  // Start or retry payment using the existing booking.
+  await startRazorpayPayment(bookingId);
+};
 
-      if (editingEventId) {
-        await updateEvent(
-          editingEventId,
-          payload,
-          inspirationFiles,
-        );
+const showDuplicateEventModal = (event: BirthdayEvent) => {
+  setDuplicateEvent(event as unknown as DuplicateEventInfo);
+  setCustomEventDialogOpen(false);
+  setCustomEventStep('details');
+  setFormError('');
+};
 
-        setSuccessMessage('Your event has been updated successfully.');
-      } else {
-        await createEvent(payload, inspirationFiles);
-        setSuccessMessage('Your custom event has been created successfully.');
-      }
+  const handleCustomEventSubmit = async (
+  event: FormEvent<HTMLFormElement>,
+) => {
+  event.preventDefault();
 
-      setCustomEventDialogOpen(false);
-      setCustomEventStep('details');
-      setFormData(initialFormData);
-      setSelectedThemePhoto(null);
-      setSelectedThemePackage(null);
-      setEditingEventId(null);
-      setInspirationFiles([]);
+  setFormError('');
 
-      await fetchEvents();
-    } catch (error) {
-      setFormError(getErrorMessage(error));
-    } finally {
-      setSaving(false);
+  if (customEventStep === 'details') {
+    const validationError = validateForm(false);
+
+    if (validationError) {
+      setFormError(validationError);
+      return;
     }
-  };
+
+    setCustomEventStep('review');
+    return;
+  }
+
+  setErrorMessage('');
+  setSuccessMessage('');
+
+  // Do not create another event if person, date and venue already match.
+  if (!editingEventId) {
+    const existingEvent = findMatchingCustomerEvent();
+
+    if (existingEvent) {
+      setCustomEventDialogOpen(false);
+      setPublishErrorDialog(
+        'An event with the same person, date and venue already exists. Please use your existing event instead of creating another.',
+      );
+      return;
+    }
+  }
+
+  try {
+    setSaving(true);
+
+    const payload = getEventPayload();
+
+    if (editingEventId) {
+      await updateEvent(
+        editingEventId,
+        payload,
+        inspirationFiles,
+      );
+
+      setSuccessMessage('Your event has been updated successfully.');
+    } else {
+      await createEvent(payload, inspirationFiles);
+
+      setSuccessMessage(
+        'Your custom event has been created successfully.',
+      );
+    }
+
+    setCustomEventDialogOpen(false);
+    setCustomEventStep('details');
+    setFormData(initialFormData);
+    setSelectedThemePhoto(null);
+    setSelectedThemePackage(null);
+    setEditingEventId(null);
+    setInspirationFiles([]);
+
+    await fetchEvents();
+  } catch (error) {
+    const message = getErrorMessage(error);
+    const normalizedMessage = message.toLowerCase();
+
+    if (
+      normalizedMessage.includes('already exists') ||
+      normalizedMessage.includes('same person') ||
+      normalizedMessage.includes('same date') ||
+      normalizedMessage.includes('same venue')
+    ) {
+      setCustomEventDialogOpen(false);
+      setPublishErrorDialog(message);
+      await fetchEvents();
+      return;
+    }
+
+    setFormError(message);
+  } finally {
+    setSaving(false);
+  }
+};
 
   const handlePackageBookingSubmit = async (
     event: FormEvent<HTMLFormElement>,
@@ -834,15 +1156,21 @@ const CustomerEventsPage = () => {
     event.preventDefault();
 
     setFormError('');
-    setErrorMessage('');
-    setSuccessMessage('');
 
-    const validationError = validateForm(true);
+    if (packageBookingStep === 'details') {
+      const validationError = validateForm(true);
 
-    if (validationError) {
-      setFormError(validationError);
+      if (validationError) {
+        setFormError(validationError);
+        return;
+      }
+
+      setPackageBookingStep('review');
       return;
     }
+
+    setErrorMessage('');
+    setSuccessMessage('');
 
     try {
       setSaving(true);
@@ -911,34 +1239,65 @@ const CustomerEventsPage = () => {
     }
   };
 
-  const handlePublishEvent = async (eventId: string) => {
-    try {
-      setPublishingEventId(eventId);
-      setErrorMessage('');
+const handlePublishEvent = async (
+  eventId: string,
+  confirmDuplicate = false,
+) => {
+  try {
+    setPublishingEventId(eventId);
+    setErrorMessage('');
+    setPublishErrorDialog('');
 
-      await publishEvent(eventId);
+    const response = await publishEvent(eventId, confirmDuplicate);
 
-      setSuccessMessage('Your event has been published successfully.');
-
-      await fetchEvents();
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    } finally {
-      setPublishingEventId(null);
+    if (response.requiresConfirmation) {
+      setDuplicateEvent(response.data.duplicate ?? null);
+      setDuplicatePublishEventId(eventId);
+      setDuplicatePublishMessage(response.message);
+      return;
     }
-  };
 
-  const getPendingBooking = (eventId: string): DirectBooking | undefined => {
-    return customerBookings.find((booking) => {
-      const bookingStatus = booking.status;
+    setDuplicateEvent(null);
+    setDuplicatePublishEventId(null);
+    setDuplicatePublishMessage('');
 
-      return (
-        getBookingEventId(booking) === eventId &&
-        (bookingStatus === 'pending-payment' ||
-          bookingStatus === 'payment-failed')
-      );
-    });
-  };
+    setSuccessMessage(
+      response.message || 'Your event has been published successfully.',
+    );
+
+    await fetchEvents();
+  } catch (error: unknown) {
+    setErrorMessage(getErrorMessage(error));
+  } finally {
+    setPublishingEventId(null);
+  }
+};
+
+const handleConfirmDuplicatePublish = async () => {
+  if (!duplicatePublishEventId) return;
+
+  await handlePublishEvent(duplicatePublishEventId, true);
+};
+
+const handleCancelDuplicatePublish = () => {
+  setDuplicateEvent(null);
+  setDuplicatePublishEventId(null);
+  setDuplicatePublishMessage('');
+};
+
+const getPendingBooking = (
+  eventId: string,
+): DirectBooking | undefined => {
+  return customerBookings.find((booking) => {
+    const bookingStatus = booking.status;
+
+    return (
+      getBookingEventId(booking) === eventId &&
+      (bookingStatus === 'pending-payment' ||
+        bookingStatus === 'payment-failed')
+    );
+  });
+};
 
   const renderEventFields = (packageMode: boolean) => (
     <Box
@@ -1010,18 +1369,9 @@ const CustomerEventsPage = () => {
         }}
       />
 
-      <TextField
-        fullWidth
-        type="time"
-        label="Event Time"
+      <EventTimeField
         value={formData.eventTime}
-        onChange={(event) =>
-          handleFieldChange('eventTime', event.target.value)
-        }
-        required
-        slotProps={{
-          inputLabel: { shrink: true },
-        }}
+        onChange={(value) => handleFieldChange('eventTime', value)}
       />
 
       <TextField
@@ -1034,20 +1384,6 @@ const CustomerEventsPage = () => {
         required
         multiline
         minRows={2}
-      />
-
-      <TextField
-        fullWidth
-        type="number"
-        label="Expected Guest Count"
-        value={formData.guestCount}
-        onChange={(event) =>
-          handleFieldChange('guestCount', event.target.value)
-        }
-        required
-        slotProps={{
-          htmlInput: { min: 1, step: 1 },
-        }}
       />
 
       <TextField
@@ -1230,6 +1566,163 @@ const CustomerEventsPage = () => {
     </Box>
   );
 
+  const renderPackageItems = () => {
+    const items = selectedThemePackage?.packageItems || [];
+
+    if (items.length === 0) {
+      return (
+        <Alert severity="info">
+          Package item details are not available in this booking preview.
+          The saved package price will still be used for payment.
+        </Alert>
+      );
+    }
+
+    return (
+      <Box
+        sx={{
+          border: '1px solid #F1DCE8',
+          borderRadius: 2.5,
+          overflow: 'hidden',
+        }}
+      >
+        <Box
+          sx={{
+            px: 2,
+            py: 1.5,
+            bgcolor: '#FFF4F8',
+          }}
+        >
+          <Typography
+            sx={{
+              fontWeight: 800,
+              color: '#542044',
+            }}
+          >
+            Items included in your package
+          </Typography>
+        </Box>
+
+        <Box sx={{ p: 2 }}>
+          {items.map((item, index) => {
+            const lineTotal =
+              Number(item.quantity || 0) * Number(item.unitPrice || 0);
+
+            return (
+              <Box
+                key={item._id || `${item.itemName}-${index}`}
+                sx={{
+                  py: 1.4,
+                  borderBottom:
+                    index === items.length - 1
+                      ? 'none'
+                      : '1px solid #F3E5ED',
+                }}
+              >
+                <Box
+                  sx={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: 2,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography
+                      sx={{
+                        fontSize: 14,
+                        fontWeight: 700,
+                        color: '#542044',
+                      }}
+                    >
+                      {item.itemName}
+                    </Typography>
+
+                    <Typography
+                      sx={{
+                        fontSize: 12,
+                        color: 'text.secondary',
+                        mt: 0.5,
+                      }}
+                    >
+                      Quantity: {item.quantity} {item.unit}
+                    </Typography>
+
+                    <Typography
+                      sx={{
+                        fontSize: 12,
+                        color: 'text.secondary',
+                      }}
+                    >
+                      ₹{formatPrice(item.unitPrice)} per {item.unit}
+                    </Typography>
+                  </Box>
+
+                  <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
+                    <Typography
+                      sx={{
+                        fontSize: 14,
+                        fontWeight: 750,
+                        color: '#542044',
+                      }}
+                    >
+                      ₹{formatPrice(lineTotal)}
+                    </Typography>
+
+                    <Chip
+                      size="small"
+                      label={item.isIncluded ? 'Included' : 'Optional'}
+                      sx={{
+                        mt: 0.5,
+                        height: 22,
+                        fontSize: 11,
+                        bgcolor: item.isIncluded ? '#EAF6EC' : '#FFF3E0',
+                        color: item.isIncluded ? '#247A3D' : '#946200',
+                      }}
+                    />
+                  </Box>
+                </Box>
+              </Box>
+            );
+          })}
+        </Box>
+
+        <Divider />
+
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 2,
+            px: 2,
+            py: 1.8,
+            bgcolor: '#FFFBFD',
+          }}
+        >
+          <Typography
+            sx={{
+              fontWeight: 800,
+              color: '#542044',
+            }}
+          >
+            Package Total
+          </Typography>
+
+          <Typography
+            sx={{
+              fontSize: 19,
+              fontWeight: 800,
+              color: '#A63D70',
+            }}
+          >
+            ₹{formatPrice(selectedThemePackage?.packagePrice || 0)}
+          </Typography>
+        </Box>
+      </Box>
+    );
+  };
+
   const renderCustomEventReview = () => (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Alert severity="info">
@@ -1269,11 +1762,9 @@ const CustomerEventsPage = () => {
 
         {renderReviewRow('Event Date', formData.eventDate)}
 
-        {renderReviewRow('Event Time', formData.eventTime)}
+        {renderReviewRow('Event Time', formatDisplayTime(formData.eventTime))}
 
         {renderReviewRow('Venue Address', formData.venueAddress)}
-
-        {renderReviewRow('Expected Guests', formData.guestCount)}
 
         {renderReviewRow('Theme', formData.theme)}
 
@@ -1445,6 +1936,178 @@ const CustomerEventsPage = () => {
       <Alert severity="success">
         Your event will be saved as a draft. You can publish it later when
         you are ready to request a quotation.
+      </Alert>
+    </Box>
+  );
+
+  const renderPackageReview = () => (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+      <Alert severity="info">
+        Review your selected package and event details before proceeding
+        to payment.
+      </Alert>
+
+      {selectedThemePackage && (
+        <Card
+          variant="outlined"
+          sx={{
+            borderRadius: 2.5,
+            borderColor: '#E8C5D8',
+            overflow: 'hidden',
+          }}
+        >
+          {selectedThemePackage.mediaUrl && (
+            <Box
+              component="img"
+              src={selectedThemePackage.mediaUrl}
+              alt={selectedThemePackage.title}
+              sx={{
+                width: '100%',
+                height: 170,
+                objectFit: 'cover',
+              }}
+            />
+          )}
+
+          <CardContent>
+            <Typography
+              sx={{
+                fontWeight: 800,
+                fontSize: 18,
+                color: '#542044',
+              }}
+            >
+              {selectedThemePackage.title}
+            </Typography>
+
+            {selectedThemePackage.description && (
+              <Typography
+                sx={{
+                  fontSize: 13,
+                  color: 'text.secondary',
+                  mt: 0.75,
+                }}
+              >
+                {selectedThemePackage.description}
+              </Typography>
+            )}
+
+            <Typography
+              sx={{
+                fontSize: 13,
+                color: 'text.secondary',
+                mt: 1,
+              }}
+            >
+              {selectedThemePackage.category} · {selectedThemePackage.occasion}
+            </Typography>
+          </CardContent>
+        </Card>
+      )}
+
+      {renderPackageItems()}
+
+      <Box
+        sx={{
+          p: 2,
+          border: '1px solid #F1DCE8',
+          borderRadius: 2.5,
+          bgcolor: '#FFFBFD',
+        }}
+      >
+        <Typography
+          sx={{
+            fontWeight: 800,
+            color: '#542044',
+            fontSize: 17,
+            mb: 1,
+          }}
+        >
+          Event Details
+        </Typography>
+
+        {renderReviewRow(
+          'Occasion',
+          occasionOptions.find((item) => item.value === formData.occasion)?.label ||
+            formData.occasion,
+        )}
+
+        {renderReviewRow('Person / Event Name', formData.birthdayPersonName)}
+
+        {formData.occasion === 'birthday' &&
+          renderReviewRow('Age', formData.age)}
+
+        {renderReviewRow('Event Date', formData.eventDate)}
+
+        {renderReviewRow('Event Time', formatDisplayTime(formData.eventTime))}
+
+        {renderReviewRow('Venue Address', formData.venueAddress)}
+
+        {renderReviewRow('Theme', formData.theme)}
+
+        {renderReviewRow(
+          'Additional Requirements',
+          formData.additionalRequirements,
+        )}
+      </Box>
+
+      <Box
+        sx={{
+          p: 2,
+          borderRadius: 2.5,
+          bgcolor: '#FFF4F8',
+          border: '1px solid #E8C5D8',
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 2,
+          }}
+        >
+          <Typography
+            sx={{
+              fontWeight: 800,
+              color: '#542044',
+            }}
+          >
+            Amount to Pay
+          </Typography>
+
+          <Typography
+            sx={{
+              fontSize: 22,
+              fontWeight: 800,
+              color: '#A63D70',
+            }}
+          >
+            ₹{formatPrice(selectedThemePackage?.packagePrice || 0)}
+          </Typography>
+        </Box>
+
+        <Typography
+          sx={{
+            fontSize: 12,
+            color: 'text.secondary',
+            mt: 0.75,
+          }}
+        >
+          This is the saved total price of your customised package.
+        </Typography>
+      </Box>
+
+      {pendingBookingId && (
+        <Alert severity="warning">
+          Your booking has already been created. Continuing will retry
+          payment for the existing booking.
+        </Alert>
+      )}
+
+      <Alert severity="success">
+        No quotation request is needed for this ready-made package.
+        Your booking will be confirmed after successful payment.
       </Alert>
     </Box>
   );
@@ -1800,7 +2463,7 @@ const CustomerEventsPage = () => {
                               size="small"
                               variant="contained"
                               disabled={publishingEventId === event._id}
-                              onClick={() => handlePublishEvent(event._id)}
+                              onClick={() => void handlePublishEvent(event._id)}
                               sx={{ bgcolor: '#A63D70' }}
                             >
                               {publishingEventId === event._id
@@ -1813,7 +2476,7 @@ const CustomerEventsPage = () => {
                             size="small"
                             color="error"
                             disabled={deletingEventId === event._id}
-                            onClick={() => handleDeleteEvent(event._id)}
+                            onClick={() => void handleDeleteEvent(event._id)}
                           >
                             {deletingEventId === event._id
                               ? 'Deleting...'
@@ -1982,8 +2645,6 @@ const CustomerEventsPage = () => {
       </Dialog>
 
       {/* READY-MADE PACKAGE BOOKING MODAL */}
-      
-      {/* READY-MADE PACKAGE BOOKING MODAL */}
       <Dialog
         open={packageBookingDialogOpen}
         onClose={handleClosePackageDialog}
@@ -1994,7 +2655,7 @@ const CustomerEventsPage = () => {
           paper: {
             sx: {
               borderRadius: 3,
-              maxHeight: '76vh',
+              maxHeight: '82vh',
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
@@ -2022,7 +2683,9 @@ const CustomerEventsPage = () => {
               flexShrink: 0,
             }}
           >
-            Complete Your Package Booking
+            {packageBookingStep === 'review'
+              ? 'Review Your Package Booking'
+              : 'Complete Your Package Booking'}
           </DialogTitle>
 
           <DialogContent
@@ -2041,60 +2704,6 @@ const CustomerEventsPage = () => {
               minHeight: 0,
             }}
           >
-            {selectedThemePackage && (
-              <Card
-                variant="outlined"
-                sx={{
-                  mb: 2.5,
-                  borderRadius: 2,
-                  borderColor: '#E8C5D8',
-                  overflow: 'hidden',
-                }}
-              >
-                {selectedThemePackage.mediaUrl && (
-                  <Box
-                    component="img"
-                    src={selectedThemePackage.mediaUrl}
-                    alt={selectedThemePackage.title}
-                    sx={{
-                      width: '100%',
-                      height: 150,
-                      objectFit: 'cover',
-                    }}
-                  />
-                )}
-
-                <CardContent>
-                  <Typography sx={{ fontWeight: 750, color: '#542044' }}>
-                    {selectedThemePackage.title}
-                  </Typography>
-
-                  {selectedThemePackage.description && (
-                    <Typography
-                      sx={{
-                        fontSize: 13,
-                        color: 'text.secondary',
-                        mt: 0.5,
-                      }}
-                    >
-                      {selectedThemePackage.description}
-                    </Typography>
-                  )}
-
-                  <Typography
-                    sx={{
-                      color: '#A63D70',
-                      fontWeight: 750,
-                      mt: 1,
-                    }}
-                  >
-                    Package total: ₹
-                    {selectedThemePackage.packagePrice.toLocaleString('en-IN')}
-                  </Typography>
-                </CardContent>
-              </Card>
-            )}
-
             {formError && (
               <Alert
                 severity="error"
@@ -2105,37 +2714,111 @@ const CustomerEventsPage = () => {
               </Alert>
             )}
 
-            {pendingBookingId && (
-              <Alert severity="info" sx={{ mb: 2 }}>
-                Your event and booking have been saved. Complete payment
-                to confirm your booking.
-              </Alert>
+            {packageBookingStep === 'details' ? (
+              <>
+                {selectedThemePackage && (
+                  <Card
+                    variant="outlined"
+                    sx={{
+                      mb: 2.5,
+                      borderRadius: 2,
+                      borderColor: '#E8C5D8',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {selectedThemePackage.mediaUrl && (
+                      <Box
+                        component="img"
+                        src={selectedThemePackage.mediaUrl}
+                        alt={selectedThemePackage.title}
+                        sx={{
+                          width: '100%',
+                          height: 150,
+                          objectFit: 'cover',
+                        }}
+                      />
+                    )}
+
+                    <CardContent>
+                      <Typography sx={{ fontWeight: 750, color: '#542044' }}>
+                        {selectedThemePackage.title}
+                      </Typography>
+
+                      {selectedThemePackage.description && (
+                        <Typography
+                          sx={{
+                            fontSize: 13,
+                            color: 'text.secondary',
+                            mt: 0.5,
+                          }}
+                        >
+                          {selectedThemePackage.description}
+                        </Typography>
+                      )}
+
+                      <Typography
+                        sx={{
+                          color: '#A63D70',
+                          fontWeight: 750,
+                          mt: 1,
+                        }}
+                      >
+                        Package total: ₹
+                        {formatPrice(selectedThemePackage.packagePrice)}
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {renderPackageItems()}
+
+                <Typography
+                  sx={{
+                    fontWeight: 800,
+                    color: '#542044',
+                    mt: 2.5,
+                    mb: 1.5,
+                  }}
+                >
+                  Your Event Details
+                </Typography>
+
+                {renderEventFields(true)}
+
+                <Alert severity="info" sx={{ mt: 2 }}>
+                  This is a ready-made package booking. No inspiration images
+                  or quotation request are required. Review your package and
+                  event information before proceeding to payment.
+                </Alert>
+              </>
+            ) : (
+              renderPackageReview()
             )}
-
-            {renderEventFields(true)}
-
-            <Alert severity="info" sx={{ mt: 2 }}>
-              This is a ready-made package booking. No inspiration images
-              or quotation request are required. Your booking will be
-              confirmed after successful payment.
-            </Alert>
           </DialogContent>
 
           <DialogActions
             sx={{
-              px: 3,
+              px: { xs: 2, sm: 3 },
               py: 2,
               flexShrink: 0,
               borderTop: '1px solid #F1DCE8',
               bgcolor: '#fff',
+              justifyContent: 'space-between',
             }}
           >
             <Button
-              onClick={handleClosePackageDialog}
+              onClick={
+                packageBookingStep === 'review'
+                  ? () => {
+                      setPackageBookingStep('details');
+                      setFormError('');
+                    }
+                  : handleClosePackageDialog
+              }
               disabled={saving || paymentInProgress}
               sx={{ color: '#7B2D62' }}
             >
-              Cancel
+              {packageBookingStep === 'review' ? 'Back to Edit' : 'Cancel'}
             </Button>
 
             <Button
@@ -2151,14 +2834,103 @@ const CustomerEventsPage = () => {
             >
               {saving || paymentInProgress ? (
                 <CircularProgress size={22} color="inherit" />
-              ) : pendingBookingId ? (
-                'Retry Payment'
+              ) : packageBookingStep === 'review' ? (
+                pendingBookingId ? 'Retry Payment' : 'Pay Now'
               ) : (
-                'Book Now & Pay'
+                'Continue to Review'
               )}
             </Button>
           </DialogActions>
         </Box>
+      </Dialog>
+
+      {/* DUPLICATE EVENT CONFIRMATION MODAL */}
+      <Dialog
+        open={Boolean(duplicatePublishEventId && duplicateEvent)}
+        onClose={handleCancelDuplicatePublish}
+        fullWidth
+        maxWidth="sm"
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: 3,
+              p: 1,
+            },
+          },
+        }}
+      >
+        <DialogTitle sx={{ color: '#542044', fontWeight: 800 }}>
+          Matching Event Already Exists
+        </DialogTitle>
+
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {duplicatePublishMessage}
+          </Alert>
+
+          {duplicateEvent && (
+            <Box
+              sx={{
+                p: 2,
+                borderRadius: 2,
+                bgcolor: '#FFFBFD',
+                border: '1px solid #F1DCE8',
+              }}
+            >
+              {renderReviewRow(
+                'Person / Event Name',
+                duplicateEvent.birthdayPersonName || 'Not available',
+              )}
+
+              {renderReviewRow(
+                'Event Date',
+                duplicateEvent.eventDate
+                  ? new Date(duplicateEvent.eventDate).toLocaleDateString()
+                  : 'Not available',
+              )}
+
+              {renderReviewRow(
+                'Venue',
+                duplicateEvent.venueAddress || 'Not available',
+              )}
+
+              {renderReviewRow(
+                'Payment Status',
+                duplicateEvent.paymentCompleted
+                  ? 'Payment completed'
+                  : 'Payment not completed',
+              )}
+            </Box>
+          )}
+
+          <Typography sx={{ mt: 2, fontSize: 14, color: 'text.secondary' }}>
+            Do you still want to publish this event? Selecting No will leave
+            your current event as a draft.
+          </Typography>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+          <Button
+            onClick={handleCancelDuplicatePublish}
+            sx={{ color: '#7B2D62' }}
+          >
+            No, Keep as Draft
+          </Button>
+
+          <Button
+            variant="contained"
+            disabled={Boolean(publishingEventId)}
+            onClick={() => void handleConfirmDuplicatePublish()}
+            sx={{
+              bgcolor: '#A63D70',
+              '&:hover': { bgcolor: '#7B2D62' },
+            }}
+          >
+            {publishingEventId
+              ? <CircularProgress size={20} color="inherit" />
+              : 'Yes, Publish Anyway'}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       {/* FULL-SCREEN INSPIRATION IMAGE PREVIEW */}
@@ -2209,6 +2981,7 @@ const CustomerEventsPage = () => {
             <CloseIcon />
           </IconButton>
 
+         
           {previewImage && (
             <Box
               component="img"
@@ -2224,6 +2997,37 @@ const CustomerEventsPage = () => {
             />
           )}
         </Box>
+      </Dialog>
+
+      {/* EVENT ALREADY EXISTS ERROR DIALOG */}
+      <Dialog
+        open={Boolean(publishErrorDialog)}
+        onClose={() => setPublishErrorDialog('')}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ color: '#542044', fontWeight: 800 }}>
+          Event Already Exists
+        </DialogTitle>
+
+        <DialogContent>
+          <Alert severity="warning">
+            {publishErrorDialog}
+          </Alert>
+        </DialogContent>
+
+        <DialogActions>
+          <Button
+            onClick={() => setPublishErrorDialog('')}
+            variant="contained"
+            sx={{
+              bgcolor: '#A63D70',
+              '&:hover': { bgcolor: '#7B2D62' },
+            }}
+          >
+            OK
+          </Button>
+        </DialogActions>
       </Dialog>
     </Box>
   );

@@ -17,6 +17,10 @@ export interface IUser extends Document {
   passwordResetTokenHash?: string;
   passwordResetExpires?: Date;
 
+  // Refresh session fields
+  refreshTokenHash?: string;
+  refreshTokenExpires?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,12 +67,24 @@ const userSchema = new Schema<IUser>(
       default: 'active',
     },
 
+    // Password reset fields
     passwordResetTokenHash: {
       type: String,
       select: false,
     },
 
     passwordResetExpires: {
+      type: Date,
+      select: false,
+    },
+
+    // Refresh session fields
+    refreshTokenHash: {
+      type: String,
+      select: false,
+    },
+
+    refreshTokenExpires: {
       type: Date,
       select: false,
     },

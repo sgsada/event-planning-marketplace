@@ -256,12 +256,12 @@ export const updateEvent = async (
     uploadedImages = await uploadInspirationImages(files);
 
     const event = await eventService.updateEvent(
-  getEventId(req),
-  req.user.userId,
-  data,
-  uploadedImages,
-  data.removeInspirationImageIds ?? [],
-);
+      getEventId(req),
+      req.user.userId,
+      data,
+      uploadedImages,
+      data.removeInspirationImageIds ?? [],
+    );
 
     res.status(200).json({
       success: true,
@@ -299,7 +299,7 @@ export const deleteEvent = async (
   }
 };
 
-// Publish a customer event for organisers.
+// Publish a customer event.
 export const publishEvent = async (
   req: Request,
   res: Response,
@@ -310,15 +310,37 @@ export const publishEvent = async (
       throw new AppError('Customer access required.', 403);
     }
 
-    const event = await eventService.publishEvent(
+    const confirmDuplicate =
+      typeof req.body?.confirmDuplicate === 'boolean'
+        ? req.body.confirmDuplicate
+        : false;
+
+    const result = await eventService.publishEvent(
       getEventId(req),
       req.user.userId,
+      { confirmDuplicate },
     );
+
+    if (!result.published && result.duplicateFound) {
+      res.status(200).json({
+        success: true,
+        requiresConfirmation: true,
+        message: result.message,
+        data: {
+          duplicate: result.duplicate,
+        },
+      });
+      return;
+    }
 
     res.status(200).json({
       success: true,
-      message: 'Event published successfully. Organisers can now view it.',
-      data: event,
+      requiresConfirmation: false,
+      message: result.message,
+      data: {
+        event: result.event,
+        duplicate: result.duplicate,
+      },
     });
   } catch (error) {
     next(error);
