@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -55,6 +54,7 @@ import {
   createPaymentOrder,
   verifyPayment,
 } from '../../services/payment.service';
+import { getMyCustomerQuotations, type CustomerQuotation } from '../../services/quotation.service';
 
 interface SelectedThemePhoto {
   _id: string;
@@ -157,14 +157,14 @@ const initialFormData: EventFormState = {
 
 interface RequestedQuotationService {
   serviceType:
-  | 'party-host'
-  | 'tattoo-artist'
-  | 'dj'
-  | 'mehendi-artist'
-  | 'magician'
-  | 'mascot'
-  | 'balloon-decoration'
-  | 'theme-character';
+    | 'party-host'
+    | 'tattoo-artist'
+    | 'dj'
+    | 'mehendi-artist'
+    | 'magician'
+    | 'mascot'
+    | 'balloon-decoration'
+    | 'theme-character';
   quantity?: number;
   crowdCount?: number;
   speakerCount?: number;
@@ -493,7 +493,7 @@ const CustomerEventsPage = () => {
   const [customEventDialogOpen, setCustomEventDialogOpen] = useState(false);
   const [packageBookingDialogOpen, setPackageBookingDialogOpen] = useState(false);
 
-  const [customEventStep, setCustomEventStep] = useState<'details' | 'review'>('details',);
+  const [customEventStep, setCustomEventStep] = useState<'details' | 'review'>('details');
 
   const [packageBookingStep, setPackageBookingStep] = useState<'details' | 'review'>('details');
 
@@ -501,6 +501,7 @@ const CustomerEventsPage = () => {
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [publishingEventId, setPublishingEventId] = useState<string | null>(null);
   const [cancellingBookingId, setCancellingBookingId] = useState<string | null>(null);
+  const [quotations, setQuotations] = useState<CustomerQuotation[]>([]);
 
   const [formData, setFormData] = useState<EventFormState>(initialFormData);
 
@@ -534,14 +535,19 @@ const CustomerEventsPage = () => {
     };
   }, [inspirationFiles]);
 
-  const fetchEvents = async () => {
-    try {
-      const response = await getMyEvents();
-      setEvents(extractEvents(response));
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error));
-    }
-  };
+ const fetchEvents = async () => {
+  try {
+    const [eventResponse, quotationData] = await Promise.all([
+      getMyEvents(),
+      getMyCustomerQuotations(),
+    ]);
+
+    setEvents(extractEvents(eventResponse));
+    setQuotations(quotationData);
+  } catch (error) {
+    setErrorMessage(getErrorMessage(error));
+  }
+};
 
   const fetchCustomerBookings = async () => {
     try {
@@ -681,6 +687,7 @@ const CustomerEventsPage = () => {
       setEditingEventId(null);
       setPendingBookingId(null);
       setInspirationFiles([]);
+      setRequestedServices([]);
       setCustomEventStep('details');
       setPackageBookingStep('details');
       setPackageBookingDialogOpen(false);
@@ -710,6 +717,7 @@ const CustomerEventsPage = () => {
     setSelectedThemePackage(null);
     setPendingBookingId(null);
     setInspirationFiles([]);
+    setRequestedServices([]);
     setCustomEventStep('details');
     setPackageBookingStep('details');
     setFormError('');
@@ -738,6 +746,7 @@ const CustomerEventsPage = () => {
     setSelectedThemePackage(null);
     setPendingBookingId(null);
     setInspirationFiles([]);
+    setRequestedServices([]);
     setCustomEventStep('details');
 
     if (event.themeImageId && event.themeImageUrl) {
@@ -945,8 +954,6 @@ const CustomerEventsPage = () => {
             setSuccessMessage(
               'Team details will be updated shortly for your event so that you can contact them directly regarding your events.',
             );
-
-            await refreshPageData();
           } catch (error) {
             setPaymentInProgress(false);
             setFormError(
@@ -1036,7 +1043,7 @@ const CustomerEventsPage = () => {
 
     // Reuse an event with matching person, date and venue.
     // Theme is intentionally excluded from package booking matching.
-    let matchingEvent = findMatchingPackageEvent();
+    const matchingEvent = findMatchingPackageEvent();
 
     let bookingId = pendingBookingId;
 
@@ -2709,6 +2716,24 @@ const CustomerEventsPage = () => {
               new Date(event.eventDate).setHours(23, 59, 59, 999) <
               new Date().getTime();
 
+           const eventQuotation = quotations.find((quotation: CustomerQuotation) => {
+  const quotationEventId =
+    typeof quotation.eventId === 'object' &&
+    quotation.eventId !== null
+      ? quotation.eventId._id
+      : quotation.eventId;
+
+  return (
+    String(quotationEventId) === String(event._id) &&
+    quotation.status !== 'cancelled'
+  );
+});
+
+const hasQuotation = Boolean(eventQuotation);
+
+console.log('Event ID:', event._id);
+console.log('Matching quotation:', eventQuotation);
+
             return (
               <Card
                 key={event._id}
@@ -2733,7 +2758,6 @@ const CustomerEventsPage = () => {
                       alignItems: 'start',
                     }}
                   >
-                    {/* COLUMN 1: EXPANDABLE EVENT IMAGE */}
                     {/* COLUMN 1: EXPANDABLE EVENT IMAGE */}
                     <Box sx={{ minWidth: 0 }}>
                       {event.themeImageUrl || event.inspirationImages?.[0]?.mediaUrl ? (
@@ -2838,52 +2862,61 @@ const CustomerEventsPage = () => {
                             color: '#542044',
                             overflowWrap: 'anywhere',
                           }}
-                        ><strong>Name:</strong>{' '}
+                        >
+                          <strong>Name:</strong>{' '}
                           {event.birthdayPersonName || 'My Event'}
                         </Typography>
 
-                        <Chip
-                          size="small"
-                          label={
-                            isPaymentPending
-                              ? 'Payment Pending'
-                              : isDraftExpired
-                                ? 'Closed'
-                                : event.status === 'confirmed'
-                                  ? 'Booking confirmed'
-                                  : event.visibility === 'public' && event.status === 'planning'
-                                    ? 'Awaiting quotation'
-                                    : event.status
-                          }
-                          color="default"
-                          sx={{
-                            textTransform: 'none',
-                            fontWeight: 700,
-                            bgcolor: isPaymentPending
-                              ? '#FFF3D6'
-                              : isDraftExpired
-                                ? '#EEEEF0'
-                                : event.status === 'confirmed'
-                                  ? '#E5F5E9'
-                                  : event.visibility === 'public' && event.status === 'planning'
-                                    ? '#F3E5F5'
-                                    : event.status === 'draft'
-                                      ? '#EEEEF0'
-                                      : '#FFF0F5',
-
-                            color: isPaymentPending
-                              ? '#946200'
-                              : isDraftExpired
-                                ? '#55545A'
-                                : event.status === 'confirmed'
-                                  ? '#247A3D'
-                                  : event.visibility === 'public' && event.status === 'planning'
-                                    ? '#7B2D62'
-                                    : event.status === 'draft'
-                                      ? '#55545A'
-                                      : '#A63D70',
-                          }}
-                        />
+                       <Chip
+  size="small"
+  label={
+    isPaymentPending
+      ? 'Payment Pending'
+      : isDraftExpired
+        ? 'Closed'
+        : event.status === 'confirmed'
+          ? 'Booking confirmed'
+          : event.visibility === 'public' &&
+              event.status === 'planning'
+            ? hasQuotation
+              ? 'Quotation Received'
+              : 'Awaiting Quotation'
+            : event.status
+  }
+  color="default"
+  sx={{
+    textTransform: 'none',
+    fontWeight: 700,
+    bgcolor: isPaymentPending
+      ? '#FFF3D6'
+      : isDraftExpired
+        ? '#EEEEF0'
+        : event.status === 'confirmed'
+          ? '#E5F5E9'
+          : event.visibility === 'public' &&
+              event.status === 'planning'
+            ? hasQuotation
+              ? '#E3F2FD'
+              : '#F3E5F5'
+            : event.status === 'draft'
+              ? '#EEEEF0'
+              : '#FFF0F5',
+    color: isPaymentPending
+      ? '#946200'
+      : isDraftExpired
+        ? '#55545A'
+        : event.status === 'confirmed'
+          ? '#247A3D'
+          : event.visibility === 'public' &&
+              event.status === 'planning'
+            ? hasQuotation
+              ? '#1565C0'
+              : '#7B2D62'
+            : event.status === 'draft'
+              ? '#55545A'
+              : '#A63D70',
+  }}
+/>
                       </Box>
 
                       <Typography sx={{ fontSize: 14, mb: 1 }}>
@@ -3082,7 +3115,8 @@ const CustomerEventsPage = () => {
                                 '& .MuiAlert-message': {
                                   lineHeight: 1.6,
                                 },
-                              }}>
+                              }}
+                            >
                               Your event details are saved and published. Our team will shortly send you a quotation for your requested decoration.
                             </Alert>
                           </Typography>
@@ -3131,17 +3165,22 @@ const CustomerEventsPage = () => {
                               '& .MuiAlert-message': {
                                 lineHeight: 1.6,
                               },
-                            }}>
+                            }}
+                          >
                             Your event details are saved, but payment has not been
                             completed. Your booking is not confirmed yet.
                           </Alert>
+
                           <Divider sx={{ my: 2 }} />
+
                           <Typography sx={{ fontSize: 14 }}>
                             <strong>Amount due:</strong>{' '}
                             {pendingBooking.currency || 'INR'}{' '}
                             {Number(pendingBooking.amount).toLocaleString('en-IN')}
                           </Typography>
+
                           <Divider sx={{ my: 2 }} />
+
                           <Button
                             fullWidth
                             variant="contained"
@@ -3181,55 +3220,78 @@ const CustomerEventsPage = () => {
                           }}
                         >
                           {(event.status === 'draft' ||
-                            event.status === 'planning' ||
-                            event.visibility === 'public') && (
-                              <>
-                                <Button
-                                  fullWidth
-                                  variant="contained"
-                                  onClick={() => handleOpenEdit(event)}
-                                  sx={{
-                                    bgcolor: '#A63D70',
-                                    fontWeight: 700,
-                                    '&:hover': {
-                                      bgcolor: '#7B2D62',
-                                    },
-                                  }}
-                                >
-                                  Edit
-                                </Button>
+  event.status === 'planning' ||
+  event.visibility === 'public') && (
+  <>
+    <Button
+      fullWidth
+      variant="contained"
+      onClick={() => handleOpenEdit(event)}
+      sx={{
+        bgcolor: '#A63D70',
+        fontWeight: 700,
+        '&:hover': {
+          bgcolor: '#7B2D62',
+        },
+      }}
+    >
+      Edit
+    </Button>
 
-                                {event.status === 'draft' && (
-                                  <Button
-                                    fullWidth
-                                    variant="outlined"
-                                    disabled={publishingEventId === event._id}
-                                    onClick={() => void handlePublishEvent(event._id)}
-                                    sx={{
-                                      borderColor: '#A63D70',
-                                      color: '#A63D70',
-                                      fontWeight: 700,
-                                    }}
-                                  >
-                                    {publishingEventId === event._id
-                                      ? 'Publishing...'
-                                      : 'Publish'}
-                                  </Button>
-                                )}
+    {eventQuotation && (
+      <Button
+        fullWidth
+        variant="contained"
+        onClick={() =>
+          navigate('/customer/quotations', {
+            state: {
+              quotationId: eventQuotation._id,
+            },
+          })
+        }
+        sx={{
+          bgcolor: '#7B2D62',
+          fontWeight: 700,
+          '&:hover': {
+            bgcolor: '#64234F',
+          },
+        }}
+      >
+        View Quotation
+      </Button>
+    )}
 
-                                <Button
-                                  fullWidth
-                                  variant="outlined"
-                                  color="error"
-                                  disabled={deletingEventId === event._id}
-                                  onClick={() => void handleDeleteEvent(event._id)}
-                                >
-                                  {deletingEventId === event._id
-                                    ? 'Deleting...'
-                                    : 'Delete'}
-                                </Button>
-                              </>
-                            )}
+    {event.status === 'draft' && (
+      <Button
+        fullWidth
+        variant="outlined"
+        disabled={publishingEventId === event._id}
+        onClick={() => void handlePublishEvent(event._id)}
+        sx={{
+          borderColor: '#A63D70',
+          color: '#A63D70',
+          fontWeight: 700,
+        }}
+      >
+        {publishingEventId === event._id
+          ? 'Publishing...'
+          : 'Publish'}
+      </Button>
+    )}
+
+    <Button
+      fullWidth
+      variant="outlined"
+      color="error"
+      disabled={deletingEventId === event._id}
+      onClick={() => void handleDeleteEvent(event._id)}
+    >
+      {deletingEventId === event._id
+        ? 'Deleting...'
+        : 'Delete'}
+    </Button>
+  </>
+)}
                         </Box>
                       )}
                     </Box>

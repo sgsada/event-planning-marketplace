@@ -1,4 +1,3 @@
-
 import mongoose from 'mongoose';
 
 import Quotation from './quotation.model.js';
@@ -58,6 +57,7 @@ export const expireOldQuotations = async () => {
 };
 
 // Verify that the selected service belongs to the organiser.
+// Used only for regular enquiry quotations.
 const verifyOrganizerService = async (
   organizerServiceId: string,
   organizerId: string,
@@ -112,7 +112,10 @@ export const createQuotation = async (
     );
   }
 
-  await verifyOrganizerService(data.organizerServiceId, organizerId);
+  await verifyOrganizerService(
+    data.organizerServiceId,
+    organizerId,
+  );
 
   const existingQuotation = await Quotation.findOne({
     enquiryId: enquiry._id,
@@ -159,6 +162,8 @@ export const createQuotation = async (
 };
 
 // Direct event quotation workflow.
+// Does not require an organiser service, overall title,
+// or overall description.
 export const createEventQuotation = async (
   organizerId: string,
   data: CreateEventQuotationInput,
@@ -187,8 +192,6 @@ export const createEventQuotation = async (
     );
   }
 
-  await verifyOrganizerService(data.organizerServiceId, organizerId);
-
   const existingQuotation = await Quotation.findOne({
     quotationType: 'event',
     eventId: event._id,
@@ -210,9 +213,6 @@ export const createEventQuotation = async (
       customerId: event.customerId,
       organizerId,
       eventId: event._id,
-      organizerServiceId: data.organizerServiceId,
-      title: data.title,
-      description: data.description,
       ...calculated,
       currency: 'INR',
       termsAndConditions: data.termsAndConditions,
@@ -279,7 +279,6 @@ export const acceptQuotation = async (
     throw new AppError('Invalid quotation ID', 400);
   }
 
-  // Expire old quotations first.
   await expireOldQuotations();
 
   const quotation = await Quotation.findOne({
@@ -305,8 +304,7 @@ export const acceptQuotation = async (
     throw new AppError('This quotation has expired', 400);
   }
 
-  // Only one accepted quotation is allowed per event,
-  // regardless of whether it originated from an enquiry or direct event.
+  // Only one accepted quotation is allowed per event.
   const existingAcceptedQuotation = await Quotation.findOne({
     eventId: quotation.eventId,
     customerId,

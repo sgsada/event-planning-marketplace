@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, type Document } from 'mongoose';
 
 export type QuotationStatus =
@@ -17,7 +16,7 @@ export interface IQuotation extends Document {
   customerId: mongoose.Types.ObjectId;
   organizerId: mongoose.Types.ObjectId;
   eventId: mongoose.Types.ObjectId;
-  organizerServiceId: mongoose.Types.ObjectId;
+  organizerServiceId?: mongoose.Types.ObjectId;
 
   title: string;
   description: string;
@@ -120,22 +119,24 @@ const quotationSchema = new Schema<IQuotation>(
     organizerServiceId: {
       type: Schema.Types.ObjectId,
       ref: 'OrganizerService',
-      required: true,
+      required: function (this: IQuotation) {
+        return this.quotationType === 'enquiry';
+      },
     },
 
+    // Overall title is optional for direct event quotations.
     title: {
       type: String,
-      required: true,
       trim: true,
-      minlength: 3,
+      default: '',
       maxlength: 150,
     },
 
+    // Overall description is optional for direct event quotations.
     description: {
       type: String,
-      required: true,
       trim: true,
-      minlength: 10,
+      default: '',
       maxlength: 2000,
     },
 
@@ -143,7 +144,8 @@ const quotationSchema = new Schema<IQuotation>(
       type: [quotationItemSchema],
       required: true,
       validate: {
-        validator: (items: unknown[]) => items.length > 0,
+        validator: (items: unknown[]) =>
+          Array.isArray(items) && items.length > 0,
         message: 'A quotation must contain at least one item.',
       },
     },
@@ -217,8 +219,7 @@ quotationSchema.index(
   },
 );
 
-// One quotation per organiser for each direct event.
-// Different organisers can quote on the same event.
+// One quotation per organiser for each event.
 quotationSchema.index(
   { eventId: 1, organizerId: 1 },
   {

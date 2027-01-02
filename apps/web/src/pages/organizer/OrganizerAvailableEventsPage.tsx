@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
     Alert,
@@ -13,7 +12,6 @@ import {
     DialogContent,
     DialogTitle,
     Divider,
-    MenuItem,
     Stack,
     TextField,
     Typography,
@@ -25,17 +23,38 @@ import PeopleIcon from '@mui/icons-material/People';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
 
 import api from '../../services/api';
+
 import {
     createEventQuotation,
+    getMyOrganizerQuotations,
     type CreateEventQuotationPayload,
+    type CustomerQuotation,
 } from '../../services/quotation.service';
-import {
-    getMyOrganizerServices,
-    type OrganizerService,
-} from '../../services/organizer-service.service';
+
+interface RequestedQuotationService {
+    serviceType:
+        | 'party-host'
+        | 'tattoo-artist'
+        | 'dj'
+        | 'mehendi-artist'
+        | 'magician'
+        | 'mascot'
+        | 'balloon-decoration'
+        | 'theme-character';
+    quantity?: number;
+    crowdCount?: number;
+    speakerCount?: number;
+    notes?: string;
+}
+
+interface InspirationImage {
+    _id?: string;
+    mediaUrl: string;
+}
 
 interface AvailableEvent {
     _id: string;
+    occasion?: string;
     birthdayPersonName?: string;
     age?: number;
     eventDate?: string;
@@ -43,9 +62,12 @@ interface AvailableEvent {
     venueAddress?: string;
     guestCount?: number;
     theme?: string;
+    themeImageUrl?: string;
     budget?: number;
     venueType?: 'indoor' | 'outdoor' | 'not-decided';
     additionalRequirements?: string;
+    requestedServices?: RequestedQuotationService[];
+    inspirationImages?: InspirationImage[];
     quotationDeadline?: string;
     status: 'draft' | 'planning' | 'confirmed' | 'completed' | 'cancelled';
     visibility: 'private' | 'public';
@@ -62,56 +84,101 @@ interface QuotationFormItem {
     name: string;
     description: string;
     quantity: number;
-    unitPrice: number;
+    unitPrice: number | '';
+    requestedServiceType?: RequestedQuotationService['serviceType'];
 }
+
+interface OrganizerQuotation extends Omit<CustomerQuotation, 'eventId'> {
+    eventId?: string | { _id: string };
+}
+
+const getTodayDate = (): string => {
+    const date = new Date();
+
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+};
 
 const getDefaultValidityDate = (): string => {
     const date = new Date();
     date.setDate(date.getDate() + 7);
 
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+    ].join('-');
 };
 
-const getTodayDate = (): string => {
-    const date = new Date();
+const getQuotationEventId = (quotation: OrganizerQuotation): string => {
+    if (!quotation.eventId) return '';
 
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
+    return typeof quotation.eventId === 'string'
+        ? quotation.eventId
+        : quotation.eventId._id;
+};
 
-    return `${year}-${month}-${day}`;
+const getQuotationStatusLabel = (
+    status: CustomerQuotation['status'],
+): string => {
+    const labels: Record<CustomerQuotation['status'], string> = {
+        pending: 'Quotation Submitted',
+        accepted: 'Accepted',
+        rejected: 'Rejected',
+        expired: 'Expired',
+        cancelled: 'Cancelled',
+    };
+
+    return labels[status] ?? status;
+};
+
+const getQuotationStatusColor = (
+    status: CustomerQuotation['status'],
+): 'success' | 'warning' | 'error' | 'default' => {
+    switch (status) {
+        case 'accepted':
+            return 'success';
+        case 'pending':
+            return 'warning';
+        case 'rejected':
+        case 'expired':
+        case 'cancelled':
+            return 'error';
+        default:
+            return 'default';
+    }
 };
 
 function OrganizerAvailableEventsPage() {
     const [events, setEvents] = useState<AvailableEvent[]>([]);
+    const [quotations, setQuotations] = useState<OrganizerQuotation[]>([]);
+
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     const [selectedEvent, setSelectedEvent] =
         useState<AvailableEvent | null>(null);
 
-    // Organiser services
-    const [services, setServices] = useState<OrganizerService[]>([]);
-    const [servicesLoading, setServicesLoading] = useState(false);
-    const [servicesError, setServicesError] = useState('');
+    const [existingQuotation, setExistingQuotation] =
+        useState<OrganizerQuotation | null>(null);
 
-    // Quotation form
-    const [selectedServiceId, setSelectedServiceId] = useState('');
-    const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
+    const [previewImage, setPreviewImage] = useState<string | null>(null);
 
     const [items, setItems] = useState<QuotationFormItem[]>([
         {
             name: '',
             description: '',
             quantity: 1,
-            unitPrice: 0,
+            unitPrice: '',
         },
     ]);
+
+    const [requestedServicePrices, setRequestedServicePrices] = useState<
+        Record<string, string>
+    >({});
 
     const [discount, setDiscount] = useState(0);
     const [termsAndConditions, setTermsAndConditions] = useState('');
@@ -119,20 +186,26 @@ function OrganizerAvailableEventsPage() {
 
     const [submitting, setSubmitting] = useState(false);
     const [quotationError, setQuotationError] = useState('');
-    const [quotationSuccess, setQuotationSuccess] = useState(false);
 
     const fetchAvailableEvents = useCallback(async () => {
         try {
             setLoading(true);
             setError('');
 
-            const response = await api.get<AvailableEventsResponse>(
-                '/events/available',
-            );
+            const [eventsResponse, organizerQuotations] = await Promise.all([
+                api.get<AvailableEventsResponse>('/events/available'),
+                getMyOrganizerQuotations(),
+            ]);
 
-            setEvents(response.data.data ?? []);
+            setEvents(eventsResponse.data.data ?? []);
+
+            setQuotations(
+                organizerQuotations.filter(
+                    (quotation) => quotation.quotationType === 'event',
+                ) as OrganizerQuotation[],
+            );
         } catch (err: unknown) {
-            const error = err as {
+            const requestError = err as {
                 response?: {
                     data?: {
                         message?: string;
@@ -141,8 +214,8 @@ function OrganizerAvailableEventsPage() {
             };
 
             setError(
-                error.response?.data?.message ||
-                    'Unable to load available events. Please try again.',
+                requestError.response?.data?.message ||
+                    'Unable to load available events and quotations. Please try again.',
             );
         } finally {
             setLoading(false);
@@ -152,37 +225,6 @@ function OrganizerAvailableEventsPage() {
     useEffect(() => {
         void fetchAvailableEvents();
     }, [fetchAvailableEvents]);
-
-    // Load the organiser's services for the quotation form.
-    useEffect(() => {
-        const fetchServices = async () => {
-            try {
-                setServicesLoading(true);
-                setServicesError('');
-
-                const serviceData = await getMyOrganizerServices();
-
-                setServices(serviceData.filter((service) => service.isActive));
-            } catch (err: unknown) {
-                const error = err as {
-                    response?: {
-                        data?: {
-                            message?: string;
-                        };
-                    };
-                };
-
-                setServicesError(
-                    error.response?.data?.message ||
-                        'Unable to load your services. Please try again.',
-                );
-            } finally {
-                setServicesLoading(false);
-            }
-        };
-
-        void fetchServices();
-    }, []);
 
     const formatDate = (date?: string): string => {
         if (!date) return 'Not specified';
@@ -205,40 +247,160 @@ function OrganizerAvailableEventsPage() {
             return 'Not specified';
         }
 
-        return `₹${budget.toLocaleString('en-IN')}`;
+        return `₹${budget.toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        })}`;
     };
 
+    const getEventQuotation = (
+        eventId: string,
+    ): OrganizerQuotation | undefined => {
+        return quotations.find(
+            (quotation) => getQuotationEventId(quotation) === eventId,
+        );
+    };
+
+    const getRequestedServiceLabel = (
+        serviceType: RequestedQuotationService['serviceType'],
+    ): string => {
+        const labels: Record<
+            RequestedQuotationService['serviceType'],
+            string
+        > = {
+            'party-host': 'Party Host / Games Host',
+            'tattoo-artist': 'Tattoo Artist',
+            dj: 'DJ',
+            'mehendi-artist': 'Mehendi Artist',
+            magician: 'Magician',
+            mascot: 'Mascot',
+            'balloon-decoration': 'Balloon Decoration',
+            'theme-character': 'Theme Character',
+        };
+
+        return labels[serviceType];
+    };
+
+    const getRequestedServiceRequirement = (
+        service: RequestedQuotationService,
+    ): string => {
+        switch (service.serviceType) {
+            case 'tattoo-artist':
+            case 'mehendi-artist':
+                return `Expected crowd: ${service.crowdCount ?? 'Not specified'}`;
+
+            case 'dj':
+                return `Number of speakers: ${service.speakerCount ?? 'Not specified'}`;
+
+            case 'balloon-decoration':
+                return `Number of balloons: ${service.quantity ?? 'Not specified'}`;
+
+            default:
+                return `Quantity: ${service.quantity ?? 'Not specified'}`;
+        }
+    };
+
+    const getRequestedServiceQuantity = (
+        service: RequestedQuotationService,
+    ): number => {
+        if (
+            service.serviceType === 'tattoo-artist' ||
+            service.serviceType === 'mehendi-artist'
+        ) {
+            return Math.max(1, service.crowdCount ?? 1);
+        }
+
+        if (service.serviceType === 'dj') {
+            return Math.max(1, service.speakerCount ?? 1);
+        }
+
+        return Math.max(1, service.quantity ?? 1);
+    };
+
+    const createRequestedServiceItem = (
+        service: RequestedQuotationService,
+    ): QuotationFormItem => ({
+        name: getRequestedServiceLabel(service.serviceType),
+        description: [
+            getRequestedServiceRequirement(service),
+            service.notes ? `Notes: ${service.notes}` : '',
+        ]
+            .filter(Boolean)
+            .join('. '),
+        quantity: getRequestedServiceQuantity(service),
+        unitPrice: 0,
+        requestedServiceType: service.serviceType,
+    });
+
+    const requestedServiceItems = items.filter(
+        (item) => Boolean(item.requestedServiceType),
+    );
+
+    const additionalQuotationItems = items
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => !item.requestedServiceType);
+
     const subtotal = items.reduce(
-        (total, item) => total + item.quantity * item.unitPrice,
+        (total, item) =>
+            total +
+            item.quantity * (item.unitPrice === '' ? 0 : item.unitPrice),
         0,
     );
 
     const totalAmount = Math.max(0, subtotal - discount);
 
     const resetQuotationForm = () => {
-        setSelectedServiceId('');
-        setTitle('');
-        setDescription('');
-
         setItems([
             {
                 name: '',
                 description: '',
                 quantity: 1,
-                unitPrice: 0,
+                unitPrice: '',
             },
         ]);
 
+        setRequestedServicePrices({});
         setDiscount(0);
         setTermsAndConditions('');
         setValidUntil(getDefaultValidityDate());
-
         setQuotationError('');
-        setQuotationSuccess(false);
     };
 
     const handleOpenEvent = (event: AvailableEvent) => {
         resetQuotationForm();
+
+        const quotation = getEventQuotation(event._id);
+
+        setExistingQuotation(quotation ?? null);
+
+        if (!quotation) {
+            const requestedItems = (event.requestedServices ?? []).map(
+                createRequestedServiceItem,
+            );
+
+            setItems(
+                requestedItems.length > 0
+                    ? requestedItems
+                    : [
+                          {
+                              name: '',
+                              description: '',
+                              quantity: 1,
+                              unitPrice: '',
+                          },
+                      ],
+            );
+
+            setRequestedServicePrices(
+                Object.fromEntries(
+                    (event.requestedServices ?? []).map((service) => [
+                        service.serviceType,
+                        '',
+                    ]),
+                ),
+            );
+        }
+
         setSelectedEvent(event);
     };
 
@@ -246,6 +408,8 @@ function OrganizerAvailableEventsPage() {
         if (submitting) return;
 
         setSelectedEvent(null);
+        setPreviewImage(null);
+        setExistingQuotation(null);
         resetQuotationForm();
     };
 
@@ -256,7 +420,7 @@ function OrganizerAvailableEventsPage() {
                 name: '',
                 description: '',
                 quantity: 1,
-                unitPrice: 0,
+                unitPrice: '',
             },
         ]);
     };
@@ -281,27 +445,62 @@ function OrganizerAvailableEventsPage() {
         );
     };
 
-    const handleSubmitQuotation = async (event: FormEvent<HTMLFormElement>) => {
+    const handleRequestedServicePriceChange = (
+        serviceType: RequestedQuotationService['serviceType'],
+        value: string,
+    ) => {
+        setRequestedServicePrices((previous) => ({
+            ...previous,
+            [serviceType]: value,
+        }));
+
+        setItems((previousItems) =>
+            previousItems.map((item) =>
+                item.requestedServiceType === serviceType
+                    ? {
+                          ...item,
+                          unitPrice:
+                              value.trim() === '' ? '' : Number(value),
+                      }
+                    : item,
+            ),
+        );
+    };
+
+    const handleSubmitQuotation = async (
+        event: FormEvent<HTMLFormElement>,
+    ) => {
         event.preventDefault();
 
         if (!selectedEvent) return;
 
-        setQuotationError('');
-        setQuotationSuccess(false);
+        const alreadySubmitted = getEventQuotation(selectedEvent._id);
 
-        if (!selectedServiceId) {
-            setQuotationError('Please select one of your active services.');
-            return;
-        }
-
-        if (!title.trim() || !description.trim()) {
-            setQuotationError('Please enter a quotation title and description.');
-            return;
-        }
-
-        if (description.trim().length < 10) {
+        if (alreadySubmitted || existingQuotation) {
             setQuotationError(
-                'Quotation description must contain at least 10 characters.',
+                'You have already submitted a quotation for this event.',
+            );
+            return;
+        }
+
+        setQuotationError('');
+
+        const hasEmptyRequestedServicePrice = (
+            selectedEvent.requestedServices ?? []
+        ).some((service) => {
+            const price = requestedServicePrices[service.serviceType];
+
+            return (
+                price === undefined ||
+                price.trim() === '' ||
+                !Number.isFinite(Number(price)) ||
+                Number(price) < 0
+            );
+        });
+
+        if (hasEmptyRequestedServicePrice) {
+            setQuotationError(
+                'Please enter a valid price for every requested service.',
             );
             return;
         }
@@ -312,6 +511,8 @@ function OrganizerAvailableEventsPage() {
                 (item) =>
                     !item.name.trim() ||
                     item.quantity < 1 ||
+                    item.unitPrice === '' ||
+                    !Number.isFinite(item.unitPrice) ||
                     item.unitPrice < 0,
             )
         ) {
@@ -340,14 +541,11 @@ function OrganizerAvailableEventsPage() {
 
             const payload: CreateEventQuotationPayload = {
                 eventId: selectedEvent._id,
-                organizerServiceId: selectedServiceId,
-                title: title.trim(),
-                description: description.trim(),
                 items: items.map((item) => ({
                     name: item.name.trim(),
                     description: item.description.trim() || undefined,
                     quantity: item.quantity,
-                    unitPrice: item.unitPrice,
+                    unitPrice: Number(item.unitPrice),
                 })),
                 discount,
                 termsAndConditions:
@@ -357,30 +555,88 @@ function OrganizerAvailableEventsPage() {
                 ).toISOString(),
             };
 
-            await createEventQuotation(payload);
+            const createdQuotation = await createEventQuotation(payload);
 
-            setQuotationSuccess(true);
+            const savedQuotation =
+                createdQuotation as OrganizerQuotation;
+
+            setQuotations((previous) => [
+                savedQuotation,
+                ...previous.filter(
+                    (quotation) =>
+                        quotation._id !== savedQuotation._id &&
+                        getQuotationEventId(quotation) !== selectedEvent._id,
+                ),
+            ]);
+
+            setExistingQuotation(savedQuotation);
         } catch (err: unknown) {
-            const error = err as {
+            const requestError = err as {
                 response?: {
+                    status?: number;
                     data?: {
                         message?: string;
                     };
                 };
             };
 
-            setQuotationError(
-                error.response?.data?.message ||
-                    'Unable to submit your quotation. Please try again.',
-            );
+            if (requestError.response?.status === 409) {
+                setQuotationError(
+                    'A quotation has already been submitted for this event. Refresh the page to view its latest status.',
+                );
+
+                try {
+                    const latestQuotations =
+                        await getMyOrganizerQuotations();
+
+                    const eventQuotations = latestQuotations.filter(
+                        (quotation) =>
+                            quotation.quotationType === 'event',
+                    ) as OrganizerQuotation[];
+
+                    setQuotations(eventQuotations);
+
+                    const latestQuotation = eventQuotations.find(
+                        (quotation) =>
+                            getQuotationEventId(quotation) ===
+                            selectedEvent._id,
+                    );
+
+                    if (latestQuotation) {
+                        setExistingQuotation(latestQuotation);
+                        setQuotationError('');
+                    }
+                } catch {
+                    // Preserve the duplicate-submission message.
+                }
+            } else {
+                setQuotationError(
+                    requestError.response?.data?.message ||
+                        'Unable to submit your quotation. Please try again.',
+                );
+            }
         } finally {
             setSubmitting(false);
         }
     };
 
+    const existingQuotationSubtotal =
+        existingQuotation?.items.reduce(
+            (sum, item) => sum + item.quantity * item.unitPrice,
+            0,
+        ) ?? 0;
+
+    const existingQuotationTotal =
+        existingQuotation?.totalAmount ??
+        Math.max(
+            0,
+            existingQuotationSubtotal -
+                (existingQuotation?.discount ?? 0),
+        );
+
     return (
         <Box sx={{ width: '100%' }}>
-            {/* Page heading */}
+            {/* PAGE HEADER */}
             <Box
                 sx={{
                     display: 'flex',
@@ -412,7 +668,6 @@ function OrganizerAvailableEventsPage() {
                 </Button>
             </Box>
 
-            {/* Error message */}
             {error && (
                 <Alert
                     severity="error"
@@ -431,7 +686,7 @@ function OrganizerAvailableEventsPage() {
                 </Alert>
             )}
 
-            {/* Loading and event list */}
+            {/* LOADING */}
             {loading ? (
                 <Box
                     sx={{
@@ -445,12 +700,7 @@ function OrganizerAvailableEventsPage() {
                 </Box>
             ) : events.length === 0 ? (
                 <Card variant="outlined">
-                    <CardContent
-                        sx={{
-                            py: 6,
-                            textAlign: 'center',
-                        }}
-                    >
+                    <CardContent sx={{ py: 6, textAlign: 'center' }}>
                         <EventIcon
                             sx={{
                                 fontSize: 55,
@@ -495,172 +745,204 @@ function OrganizerAvailableEventsPage() {
                             gap: 3,
                         }}
                     >
-                        {events.map((event) => (
-                            <Card
-                                key={event._id}
-                                variant="outlined"
-                                sx={{
-                                    height: '100%',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    borderRadius: 3,
-                                }}
-                            >
-                                <CardContent sx={{ flexGrow: 1 }}>
-                                    <Box
-                                        sx={{
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'flex-start',
-                                            gap: 1,
-                                        }}
-                                    >
-                                        <Typography
-                                            variant="h6"
-                                            sx={{ fontWeight: 700 }}
-                                        >
-                                            {event.birthdayPersonName
-                                                ? `${event.birthdayPersonName}'s Birthday`
-                                                : 'Birthday Event'}
-                                        </Typography>
+                        {events.map((event) => {
+                            const quotation = getEventQuotation(event._id);
 
-                                        <Chip
-                                            label="Open"
-                                            color="success"
-                                            size="small"
-                                        />
-                                    </Box>
-
-                                    {event.age !== undefined && (
-                                        <Typography
-                                            variant="body2"
-                                            color="text.secondary"
-                                            sx={{ mt: 0.5 }}
-                                        >
-                                            Age: {event.age}
-                                        </Typography>
-                                    )}
-
-                                    <Divider sx={{ my: 2 }} />
-
-                                    <Stack spacing={1.5}>
+                            return (
+                                <Card
+                                    key={event._id}
+                                    variant="outlined"
+                                    sx={{
+                                        height: '100%',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        borderRadius: 3,
+                                    }}
+                                >
+                                    <CardContent sx={{ flexGrow: 1 }}>
                                         <Box
                                             sx={{
                                                 display: 'flex',
-                                                alignItems: 'center',
+                                                justifyContent:
+                                                    'space-between',
+                                                alignItems: 'flex-start',
                                                 gap: 1,
                                             }}
                                         >
-                                            <EventIcon
-                                                color="action"
-                                                fontSize="small"
-                                            />
-
-                                            <Typography variant="body2">
-                                                {formatDate(event.eventDate)}
-                                                {event.eventTime
-                                                    ? ` • ${event.eventTime}`
-                                                    : ''}
+                                            <Typography
+                                                variant="h6"
+                                                sx={{ fontWeight: 700 }}
+                                            >
+                                                {event.birthdayPersonName
+                                                    ? `${event.birthdayPersonName}'s ${event.occasion || 'Event'}`
+                                                    : event.occasion ||
+                                                      'Customer Event'}
                                             </Typography>
+
+                                            <Chip
+                                                label={
+                                                    quotation
+                                                        ? getQuotationStatusLabel(
+                                                              quotation.status,
+                                                          )
+                                                        : 'Open'
+                                                }
+                                                color={
+                                                    quotation
+                                                        ? getQuotationStatusColor(
+                                                              quotation.status,
+                                                          )
+                                                        : 'success'
+                                                }
+                                                size="small"
+                                            />
                                         </Box>
 
-                                        <Box
-                                            sx={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 1,
-                                            }}
-                                        >
-                                            <PeopleIcon
-                                                color="action"
-                                                fontSize="small"
-                                            />
-
-                                            <Typography variant="body2">
-                                                {event.guestCount ??
-                                                    'Not specified'}{' '}
-                                                guests
-                                            </Typography>
-                                        </Box>
-
-                                        <Box
-                                            sx={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 1,
-                                            }}
-                                        >
-                                            <LocationOnIcon
-                                                color="action"
-                                                fontSize="small"
-                                            />
-
+                                        {event.age !== undefined && (
                                             <Typography
                                                 variant="body2"
+                                                color="text.secondary"
+                                                sx={{ mt: 0.5 }}
+                                            >
+                                                Age: {event.age}
+                                            </Typography>
+                                        )}
+
+                                        <Divider sx={{ my: 2 }} />
+
+                                        <Stack spacing={1.5}>
+                                            <Box
                                                 sx={{
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                    display: '-webkit-box',
-                                                    WebkitLineClamp: 2,
-                                                    WebkitBoxOrient: 'vertical',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 1,
                                                 }}
                                             >
-                                                {event.venueAddress ||
-                                                    'Venue not specified'}
-                                            </Typography>
-                                        </Box>
-                                    </Stack>
+                                                <EventIcon
+                                                    color="action"
+                                                    fontSize="small"
+                                                />
 
-                                    <Divider sx={{ my: 2 }} />
+                                                <Typography variant="body2">
+                                                    {formatDate(event.eventDate)}
+                                                    {event.eventTime
+                                                        ? ` • ${event.eventTime}`
+                                                        : ''}
+                                                </Typography>
+                                            </Box>
 
-                                    <Typography variant="body2">
-                                        <strong>Theme:</strong>{' '}
-                                        {event.theme || 'Not specified'}
-                                    </Typography>
+                                            <Box
+                                                sx={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 1,
+                                                }}
+                                            >
+                                                <PeopleIcon
+                                                    color="action"
+                                                    fontSize="small"
+                                                />
 
-                                    <Typography variant="body2" sx={{ mt: 1 }}>
-                                        <strong>Budget:</strong>{' '}
-                                        {formatBudget(event.budget)}
-                                    </Typography>
+                                                <Typography variant="body2">
+                                                    {event.guestCount ??
+                                                        'Not specified'}{' '}
+                                                    guests
+                                                </Typography>
+                                            </Box>
 
-                                    <Typography variant="body2" sx={{ mt: 1 }}>
-                                        <strong>Venue type:</strong>{' '}
-                                        {event.venueType === 'not-decided'
-                                            ? 'Not decided'
-                                            : event.venueType ||
-                                              'Not specified'}
-                                    </Typography>
+                                            <Box
+                                                sx={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 1,
+                                                }}
+                                            >
+                                                <LocationOnIcon
+                                                    color="action"
+                                                    fontSize="small"
+                                                />
 
-                                    {event.quotationDeadline && (
+                                                <Typography
+                                                    variant="body2"
+                                                    sx={{
+                                                        overflow: 'hidden',
+                                                        textOverflow:
+                                                            'ellipsis',
+                                                        display: '-webkit-box',
+                                                        WebkitLineClamp: 2,
+                                                        WebkitBoxOrient:
+                                                            'vertical',
+                                                    }}
+                                                >
+                                                    {event.venueAddress ||
+                                                        'Venue not specified'}
+                                                </Typography>
+                                            </Box>
+                                        </Stack>
+
+                                        <Divider sx={{ my: 2 }} />
+
+                                        <Typography variant="body2">
+                                            <strong>Theme:</strong>{' '}
+                                            {event.theme || 'Not specified'}
+                                        </Typography>
+
                                         <Typography
                                             variant="body2"
-                                            color="text.secondary"
                                             sx={{ mt: 1 }}
                                         >
-                                            <strong>
-                                                Quotation deadline:
-                                            </strong>{' '}
-                                            {formatDate(event.quotationDeadline)}
+                                            <strong>Budget:</strong>{' '}
+                                            {formatBudget(event.budget)}
                                         </Typography>
-                                    )}
-                                </CardContent>
 
-                                <Box sx={{ px: 2, pb: 2 }}>
-                                    <Button
-                                        fullWidth
-                                        variant="contained"
-                                        onClick={() => handleOpenEvent(event)}
-                                    >
-                                        View Event Details
-                                    </Button>
-                                </Box>
-                            </Card>
-                        ))}
+                                        <Typography
+                                            variant="body2"
+                                            sx={{ mt: 1 }}
+                                        >
+                                            <strong>Venue type:</strong>{' '}
+                                            {event.venueType === 'not-decided'
+                                                ? 'Not decided'
+                                                : event.venueType ||
+                                                  'Not specified'}
+                                        </Typography>
+
+                                        {event.quotationDeadline && (
+                                            <Typography
+                                                variant="body2"
+                                                color="text.secondary"
+                                                sx={{ mt: 1 }}
+                                            >
+                                                <strong>
+                                                    Quotation deadline:
+                                                </strong>{' '}
+                                                {formatDate(
+                                                    event.quotationDeadline,
+                                                )}
+                                            </Typography>
+                                        )}
+                                    </CardContent>
+
+                                    <Box sx={{ px: 2, pb: 2 }}>
+                                        <Button
+                                            fullWidth
+                                            variant="contained"
+                                            onClick={() =>
+                                                handleOpenEvent(event)
+                                            }
+                                        >
+                                            {quotation
+                                                ? 'View Submitted Quotation'
+                                                : 'View Event Details'}
+                                        </Button>
+                                    </Box>
+                                </Card>
+                            );
+                        })}
                     </Box>
                 </Box>
             )}
 
-            {/* Event details and quotation dialog */}
+            {/* EVENT DETAILS AND QUOTATION DIALOG */}
             <Dialog
                 open={Boolean(selectedEvent)}
                 onClose={handleCloseEvent}
@@ -669,32 +951,40 @@ function OrganizerAvailableEventsPage() {
             >
                 {selectedEvent && (
                     <>
-                        <DialogTitle>
-                            Event Details
-                        </DialogTitle>
+                        <DialogTitle>Event Details</DialogTitle>
 
                         <DialogContent dividers>
                             <Stack spacing={2.5}>
-                                {/* Event information */}
+                                {/* EVENT INFORMATION */}
                                 <Box>
                                     <Typography
                                         variant="h6"
                                         sx={{ fontWeight: 700, mb: 2 }}
                                     >
                                         {selectedEvent.birthdayPersonName
-                                            ? `${selectedEvent.birthdayPersonName}'s Birthday`
-                                            : 'Birthday Event'}
+                                            ? `${selectedEvent.birthdayPersonName}'s ${selectedEvent.occasion || 'Event'}`
+                                            : selectedEvent.occasion ||
+                                              'Customer Event'}
                                     </Typography>
 
                                     <Stack spacing={1.5}>
                                         <Typography>
+                                            <strong>Occasion:</strong>{' '}
+                                            {selectedEvent.occasion ||
+                                                'Not specified'}
+                                        </Typography>
+
+                                        <Typography>
                                             <strong>Age:</strong>{' '}
-                                            {selectedEvent.age ?? 'Not specified'}
+                                            {selectedEvent.age ??
+                                                'Not specified'}
                                         </Typography>
 
                                         <Typography>
                                             <strong>Event date:</strong>{' '}
-                                            {formatDate(selectedEvent.eventDate)}
+                                            {formatDate(
+                                                selectedEvent.eventDate,
+                                            )}
                                         </Typography>
 
                                         <Typography>
@@ -717,7 +1007,9 @@ function OrganizerAvailableEventsPage() {
 
                                         <Typography>
                                             <strong>Budget:</strong>{' '}
-                                            {formatBudget(selectedEvent.budget)}
+                                            {formatBudget(
+                                                selectedEvent.budget,
+                                            )}
                                         </Typography>
 
                                         <Typography>
@@ -739,6 +1031,7 @@ function OrganizerAvailableEventsPage() {
 
                                 <Divider />
 
+                                {/* ADDITIONAL REQUIREMENTS */}
                                 <Box>
                                     <Typography
                                         sx={{ fontWeight: 600, mb: 1 }}
@@ -752,42 +1045,585 @@ function OrganizerAvailableEventsPage() {
                                     </Typography>
                                 </Box>
 
-                                {selectedEvent.quotationDeadline && (
-                                    <Typography>
-                                        <strong>
-                                            Quotation deadline:
-                                        </strong>{' '}
-                                        {formatDate(
-                                            selectedEvent.quotationDeadline,
-                                        )}
-                                    </Typography>
-                                )}
-
                                 <Divider />
 
-                                {/* Quotation form */}
+                                {/* REQUESTED SERVICES */}
                                 <Box>
                                     <Typography
                                         variant="h6"
                                         sx={{ fontWeight: 700, mb: 1 }}
                                     >
-                                        Submit Your Quotation
+                                        Customer Requested Services
                                     </Typography>
 
                                     <Typography
-                                        color="text.secondary"
                                         variant="body2"
+                                        color="text.secondary"
                                         sx={{ mb: 2 }}
                                     >
-                                        Prepare your service proposal and send
-                                        your quotation directly to this event.
+                                        Enter your price for each requested
+                                        service. The customer's requested
+                                        quantity is automatically included in
+                                        the quotation.
                                     </Typography>
 
-                                    {quotationSuccess ? (
-                                        <Alert severity="success">
-                                            Your quotation has been submitted
-                                            successfully for this event.
+                                    {selectedEvent.requestedServices &&
+                                    selectedEvent.requestedServices.length >
+                                        0 ? (
+                                        <Stack spacing={1.5}>
+                                            {selectedEvent.requestedServices.map(
+                                                (service, index) => {
+                                                    const quotationItem =
+                                                        requestedServiceItems.find(
+                                                            (item) =>
+                                                                item.requestedServiceType ===
+                                                                service.serviceType,
+                                                        );
+
+                                                    return (
+                                                        <Card
+                                                            key={`${service.serviceType}-${index}`}
+                                                            variant="outlined"
+                                                            sx={{
+                                                                p: 2,
+                                                                borderRadius: 2,
+                                                                backgroundColor:
+                                                                    '#FFF8FB',
+                                                            }}
+                                                        >
+                                                            <Box
+                                                                sx={{
+                                                                    display:
+                                                                        'flex',
+                                                                    justifyContent:
+                                                                        'space-between',
+                                                                    alignItems:
+                                                                        'center',
+                                                                    flexWrap:
+                                                                        'wrap',
+                                                                    gap: 1,
+                                                                    mb: 1.5,
+                                                                }}
+                                                            >
+                                                                <Typography
+                                                                    sx={{
+                                                                        fontWeight: 700,
+                                                                    }}
+                                                                >
+                                                                    {getRequestedServiceLabel(
+                                                                        service.serviceType,
+                                                                    )}
+                                                                </Typography>
+
+                                                                <Chip
+                                                                    label="Requested"
+                                                                    size="small"
+                                                                    color="secondary"
+                                                                />
+                                                            </Box>
+
+                                                            <Typography
+                                                                variant="body2"
+                                                                color="text.secondary"
+                                                            >
+                                                                {getRequestedServiceRequirement(
+                                                                    service,
+                                                                )}
+                                                            </Typography>
+
+                                                            {service.notes && (
+                                                                <Typography
+                                                                    variant="body2"
+                                                                    sx={{ mt: 1 }}
+                                                                >
+                                                                    <strong>
+                                                                        Customer
+                                                                        notes:
+                                                                    </strong>{' '}
+                                                                    {service.notes}
+                                                                </Typography>
+                                                            )}
+
+                                                            <Box
+                                                                sx={{
+                                                                    display:
+                                                                        'grid',
+                                                                    gridTemplateColumns:
+                                                                        {
+                                                                            xs: '1fr',
+                                                                            sm: '1fr 1fr',
+                                                                        },
+                                                                    gap: 2,
+                                                                    mt: 2,
+                                                                }}
+                                                            >
+                                                                <TextField
+                                                                    fullWidth
+                                                                    label="Requested Quantity"
+                                                                    value={getRequestedServiceQuantity(
+                                                                        service,
+                                                                    )}
+                                                                    slotProps={{
+                                                                        input: {
+                                                                            readOnly: true,
+                                                                        },
+                                                                    }}
+                                                                />
+
+                                                                <TextField
+                                                                    fullWidth
+                                                                    type="number"
+                                                                    label="Price per Unit (₹)"
+                                                                    placeholder="Enter your price"
+                                                                    value={
+                                                                        requestedServicePrices[
+                                                                            service
+                                                                                .serviceType
+                                                                        ] ?? ''
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        handleRequestedServicePriceChange(
+                                                                            service.serviceType,
+                                                                            e.target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    slotProps={{
+                                                                        htmlInput:
+                                                                            {
+                                                                                min: 0,
+                                                                                step: 'any',
+                                                                            },
+                                                                    }}
+                                                                />
+                                                            </Box>
+
+                                                            <Box
+                                                                sx={{
+                                                                    display:
+                                                                        'flex',
+                                                                    justifyContent:
+                                                                        'space-between',
+                                                                    alignItems:
+                                                                        'center',
+                                                                    mt: 1.5,
+                                                                }}
+                                                            >
+                                                                <Typography
+                                                                    variant="body2"
+                                                                    color="text.secondary"
+                                                                >
+                                                                    Service total
+                                                                </Typography>
+
+                                                                <Typography
+                                                                    sx={{
+                                                                        fontWeight: 700,
+                                                                    }}
+                                                                >
+                                                                    {formatBudget(
+                                                                        (quotationItem?.quantity ??
+                                                                            getRequestedServiceQuantity(
+                                                                                service,
+                                                                            )) *
+                                                                            (quotationItem?.unitPrice ===
+                                                                                undefined ||
+                                                                            quotationItem.unitPrice ===
+                                                                                ''
+                                                                                ? 0
+                                                                                : quotationItem.unitPrice),
+                                                                    )}
+                                                                </Typography>
+                                                            </Box>
+                                                        </Card>
+                                                    );
+                                                },
+                                            )}
+                                        </Stack>
+                                    ) : (
+                                        <Alert severity="info">
+                                            The customer has not requested any
+                                            additional services.
                                         </Alert>
+                                    )}
+                                </Box>
+
+                                <Divider />
+
+                                {/* INSPIRATION IMAGES */}
+                                <Box>
+                                    <Typography
+                                        variant="h6"
+                                        sx={{ fontWeight: 700, mb: 1 }}
+                                    >
+                                        Customer Decoration Inspiration Images
+                                    </Typography>
+
+                                    <Typography
+                                        variant="body2"
+                                        color="text.secondary"
+                                        sx={{ mb: 2 }}
+                                    >
+                                        Review these images to understand the
+                                        customer's preferred decoration style
+                                        before preparing your quotation.
+                                    </Typography>
+
+                                    {selectedEvent.inspirationImages &&
+                                    selectedEvent.inspirationImages.length >
+                                        0 ? (
+                                        <Box
+                                            sx={{
+                                                display: 'grid',
+                                                gridTemplateColumns: {
+                                                    xs: 'repeat(2, minmax(0, 1fr))',
+                                                    sm: 'repeat(3, minmax(0, 1fr))',
+                                                },
+                                                gap: 2,
+                                            }}
+                                        >
+                                            {selectedEvent.inspirationImages.map(
+                                                (image, index) => (
+                                                    <Box
+                                                        key={
+                                                            image._id || index
+                                                        }
+                                                        component="button"
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setPreviewImage(
+                                                                image.mediaUrl,
+                                                            )
+                                                        }
+                                                        sx={{
+                                                            border: 'none',
+                                                            padding: 0,
+                                                            background:
+                                                                'transparent',
+                                                            cursor: 'pointer',
+                                                            borderRadius: 2,
+                                                            overflow: 'hidden',
+                                                            textAlign: 'left',
+                                                        }}
+                                                    >
+                                                        <Box
+                                                            component="img"
+                                                            src={image.mediaUrl}
+                                                            alt={`Customer decoration inspiration ${index + 1}`}
+                                                            sx={{
+                                                                width: '100%',
+                                                                height: 160,
+                                                                objectFit:
+                                                                    'cover',
+                                                                display: 'block',
+                                                                borderRadius: 2,
+                                                                border: '1px solid',
+                                                                borderColor:
+                                                                    'divider',
+                                                                '&:hover': {
+                                                                    opacity: 0.85,
+                                                                },
+                                                            }}
+                                                        />
+
+                                                        <Typography
+                                                            variant="caption"
+                                                            color="text.secondary"
+                                                            sx={{
+                                                                display:
+                                                                    'block',
+                                                                mt: 0.5,
+                                                            }}
+                                                        >
+                                                            Image {index + 1} —
+                                                            Click to enlarge
+                                                        </Typography>
+                                                    </Box>
+                                                ),
+                                            )}
+                                        </Box>
+                                    ) : (
+                                        <Alert severity="info">
+                                            No decoration inspiration images
+                                            were uploaded by the customer.
+                                        </Alert>
+                                    )}
+                                </Box>
+
+                                {selectedEvent.quotationDeadline && (
+                                    <>
+                                        <Divider />
+
+                                        <Typography>
+                                            <strong>
+                                                Quotation deadline:
+                                            </strong>{' '}
+                                            {formatDate(
+                                                selectedEvent.quotationDeadline,
+                                            )}
+                                        </Typography>
+                                    </>
+                                )}
+
+                                <Divider />
+
+                                {/* QUOTATION SECTION */}
+                                <Box>
+                                    <Typography
+                                        variant="h6"
+                                        sx={{ fontWeight: 700, mb: 1 }}
+                                    >
+                                        {existingQuotation
+                                            ? 'Submitted Quotation'
+                                            : 'Submit Your Quotation'}
+                                    </Typography>
+
+                                    {existingQuotation ? (
+                                        <Card
+                                            variant="outlined"
+                                            sx={{ p: 2 }}
+                                        >
+                                            <Stack spacing={2}>
+                                                <Alert
+                                                    severity={
+                                                        existingQuotation.status ===
+                                                        'accepted'
+                                                            ? 'success'
+                                                            : existingQuotation.status ===
+                                                                'pending'
+                                                              ? 'info'
+                                                              : existingQuotation.status ===
+                                                                  'rejected'
+                                                                ? 'error'
+                                                                : 'warning'
+                                                    }
+                                                >
+                                                    Your quotation status is:{' '}
+                                                    <strong>
+                                                        {getQuotationStatusLabel(
+                                                            existingQuotation.status,
+                                                        )}
+                                                    </strong>
+                                                </Alert>
+
+                                                <Typography
+                                                    variant="subtitle1"
+                                                    sx={{
+                                                        fontWeight: 700,
+                                                    }}
+                                                >
+                                                    Quotation Items
+                                                </Typography>
+
+                                                {existingQuotation.items.map(
+                                                    (item, index) => (
+                                                        <Box key={index}>
+                                                            <Box
+                                                                sx={{
+                                                                    display:
+                                                                        'flex',
+                                                                    justifyContent:
+                                                                        'space-between',
+                                                                    gap: 2,
+                                                                }}
+                                                            >
+                                                                <Box
+                                                                    sx={{
+                                                                        flex: 1,
+                                                                    }}
+                                                                >
+                                                                    <Typography
+                                                                        sx={{
+                                                                            fontWeight: 600,
+                                                                        }}
+                                                                    >
+                                                                        {index +
+                                                                            1}
+                                                                        .{' '}
+                                                                        {
+                                                                            item.name
+                                                                        }
+                                                                    </Typography>
+
+                                                                    {item.description && (
+                                                                        <Typography
+                                                                            variant="body2"
+                                                                            color="text.secondary"
+                                                                            sx={{
+                                                                                mt: 0.5,
+                                                                            }}
+                                                                        >
+                                                                            {
+                                                                                item.description
+                                                                            }
+                                                                        </Typography>
+                                                                    )}
+
+                                                                    <Typography
+                                                                        variant="body2"
+                                                                        color="text.secondary"
+                                                                        sx={{
+                                                                            mt: 0.5,
+                                                                        }}
+                                                                    >
+                                                                        Quantity:{' '}
+                                                                        {
+                                                                            item.quantity
+                                                                        }{' '}
+                                                                        ×{' '}
+                                                                        {formatBudget(
+                                                                            item.unitPrice,
+                                                                        )}
+                                                                    </Typography>
+                                                                </Box>
+
+                                                                <Typography
+                                                                    sx={{
+                                                                        fontWeight: 700,
+                                                                    }}
+                                                                >
+                                                                    {formatBudget(
+                                                                        item.total ??
+                                                                            item.quantity *
+                                                                                item.unitPrice,
+                                                                    )}
+                                                                </Typography>
+                                                            </Box>
+
+                                                            {index <
+                                                                existingQuotation
+                                                                    .items
+                                                                    .length -
+                                                                    1 && (
+                                                                <Divider
+                                                                    sx={{
+                                                                        mt: 1.5,
+                                                                    }}
+                                                                />
+                                                            )}
+                                                        </Box>
+                                                    ),
+                                                )}
+
+                                                <Divider />
+
+                                                <Box
+                                                    sx={{
+                                                        display: 'flex',
+                                                        justifyContent:
+                                                            'space-between',
+                                                    }}
+                                                >
+                                                    <Typography>
+                                                        Subtotal
+                                                    </Typography>
+
+                                                    <Typography
+                                                        sx={{
+                                                            fontWeight: 600,
+                                                        }}
+                                                    >
+                                                        {formatBudget(
+                                                            existingQuotation.subtotal ??
+                                                                existingQuotationSubtotal,
+                                                        )}
+                                                    </Typography>
+                                                </Box>
+
+                                                <Box
+                                                    sx={{
+                                                        display: 'flex',
+                                                        justifyContent:
+                                                            'space-between',
+                                                    }}
+                                                >
+                                                    <Typography>
+                                                        Discount
+                                                    </Typography>
+
+                                                    <Typography
+                                                        sx={{
+                                                            fontWeight: 600,
+                                                        }}
+                                                    >
+                                                        {formatBudget(
+                                                            existingQuotation.discount,
+                                                        )}
+                                                    </Typography>
+                                                </Box>
+
+                                                <Divider />
+
+                                                <Box
+                                                    sx={{
+                                                        display: 'flex',
+                                                        justifyContent:
+                                                            'space-between',
+                                                        gap: 2,
+                                                    }}
+                                                >
+                                                    <Typography
+                                                        variant="h6"
+                                                        sx={{
+                                                            fontWeight: 700,
+                                                        }}
+                                                    >
+                                                        Total Amount
+                                                    </Typography>
+
+                                                    <Typography
+                                                        variant="h6"
+                                                        color="primary"
+                                                        sx={{
+                                                            fontWeight: 700,
+                                                        }}
+                                                    >
+                                                        {formatBudget(
+                                                            existingQuotationTotal,
+                                                        )}
+                                                    </Typography>
+                                                </Box>
+
+                                                {existingQuotation.termsAndConditions && (
+                                                    <>
+                                                        <Divider />
+
+                                                        <Typography
+                                                            sx={{
+                                                                fontWeight: 700,
+                                                            }}
+                                                        >
+                                                            Terms and Conditions
+                                                        </Typography>
+
+                                                        <Typography
+                                                            variant="body2"
+                                                            sx={{
+                                                                whiteSpace:
+                                                                    'pre-wrap',
+                                                            }}
+                                                        >
+                                                            {
+                                                                existingQuotation.termsAndConditions
+                                                            }
+                                                        </Typography>
+                                                    </>
+                                                )}
+
+                                                <Divider />
+
+                                                <Typography variant="body2">
+                                                    <strong>
+                                                        Valid Until:
+                                                    </strong>{' '}
+                                                    {formatDate(
+                                                        existingQuotation.validUntil,
+                                                    )}
+                                                </Typography>
+                                            </Stack>
+                                        </Card>
                                     ) : (
                                         <Box
                                             component="form"
@@ -800,301 +1636,210 @@ function OrganizerAvailableEventsPage() {
                                                     </Alert>
                                                 )}
 
-                                                {servicesError && (
-                                                    <Alert
-                                                        severity="error"
-                                                        action={
-                                                            <Button
-                                                                color="inherit"
-                                                                size="small"
-                                                                onClick={async () => {
-                                                                    try {
-                                                                        setServicesLoading(true);
-                                                                        setServicesError('');
-
-                                                                        const data =
-                                                                            await getMyOrganizerServices();
-
-                                                                        setServices(
-                                                                            data.filter(
-                                                                                (service) =>
-                                                                                    service.isActive,
-                                                                            ),
-                                                                        );
-                                                                    } catch {
-                                                                        setServicesError(
-                                                                            'Unable to load your services. Please try again.',
-                                                                        );
-                                                                    } finally {
-                                                                        setServicesLoading(false);
-                                                                    }
-                                                                }}
-                                                            >
-                                                                Retry
-                                                            </Button>
-                                                        }
-                                                    >
-                                                        {servicesError}
-                                                    </Alert>
-                                                )}
-
-                                                <TextField
-                                                    select
-                                                    fullWidth
-                                                    required
-                                                    label="Select Your Service"
-                                                    value={selectedServiceId}
-                                                    onChange={(e) =>
-                                                        setSelectedServiceId(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    disabled={servicesLoading}
-                                                    helperText="Select the active service you are offering for this event."
-                                                >
-                                                    {services.map((service) => (
-                                                        <MenuItem
-                                                            key={service._id}
-                                                            value={service._id}
-                                                        >
-                                                            {service.serviceName}
-                                                        </MenuItem>
-                                                    ))}
-                                                </TextField>
-
-                                                {!servicesLoading &&
-                                                    services.length === 0 &&
-                                                    !servicesError && (
-                                                        <Alert severity="warning">
-                                                            You do not have any
-                                                            active services.
-                                                            Please add or
-                                                            activate a service
-                                                            before submitting a
-                                                            quotation.
-                                                        </Alert>
-                                                    )}
-
-                                                {servicesLoading && (
-                                                    <Box
-                                                        sx={{
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            gap: 1,
-                                                        }}
-                                                    >
-                                                        <CircularProgress
-                                                            size={20}
-                                                        />
-                                                        <Typography
-                                                            variant="body2"
-                                                            color="text.secondary"
-                                                        >
-                                                            Loading your
-                                                            services...
-                                                        </Typography>
-                                                    </Box>
-                                                )}
-
-                                                <TextField
-                                                    fullWidth
-                                                    required
-                                                    label="Quotation Title"
-                                                    placeholder="e.g. Complete Birthday Decoration Package"
-                                                    value={title}
-                                                    onChange={(e) =>
-                                                        setTitle(e.target.value)
-                                                    }
-                                                />
-
-                                                <TextField
-                                                    fullWidth
-                                                    required
-                                                    multiline
-                                                    minRows={3}
-                                                    label="Quotation Description"
-                                                    placeholder="Describe the services and arrangements you are offering..."
-                                                    value={description}
-                                                    onChange={(e) =>
-                                                        setDescription(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                />
-
                                                 <Divider />
 
                                                 <Typography
                                                     variant="subtitle1"
-                                                    sx={{ fontWeight: 700 }}
+                                                    sx={{
+                                                        fontWeight: 700,
+                                                    }}
                                                 >
-                                                    Quotation Items
+                                                    Quotation Items List
                                                 </Typography>
 
-                                                {items.map((item, index) => (
-                                                    <Card
-                                                        key={index}
-                                                        variant="outlined"
-                                                        sx={{ p: 2 }}
-                                                    >
-                                                        <Stack spacing={2}>
-                                                            <Box
-                                                                sx={{
-                                                                    display: 'flex',
-                                                                    justifyContent:
-                                                                        'space-between',
-                                                                    alignItems:
-                                                                        'center',
-                                                                }}
-                                                            >
-                                                                <Typography
+                                                <Typography
+                                                    variant="body2"
+                                                    color="text.secondary"
+                                                >
+                                                    Add any extra items that are
+                                                    not already listed under
+                                                    customer requested services.
+                                                </Typography>
+
+                                                {additionalQuotationItems.map(
+                                                    (
+                                                        { item, index },
+                                                        displayIndex,
+                                                    ) => (
+                                                        <Card
+                                                            key={index}
+                                                            variant="outlined"
+                                                            sx={{ p: 2 }}
+                                                        >
+                                                            <Stack spacing={2}>
+                                                                <Box
                                                                     sx={{
-                                                                        fontWeight: 600,
+                                                                        display:
+                                                                            'flex',
+                                                                        justifyContent:
+                                                                            'space-between',
+                                                                        alignItems:
+                                                                            'center',
                                                                     }}
                                                                 >
-                                                                    Item{' '}
-                                                                    {index + 1}
-                                                                </Typography>
+                                                                    <Typography
+                                                                        sx={{
+                                                                            fontWeight: 600,
+                                                                        }}
+                                                                    >
+                                                                        Additional
+                                                                        Item{' '}
+                                                                        {displayIndex +
+                                                                            1}
+                                                                    </Typography>
 
-                                                                {items.length >
-                                                                    1 && (
-                                                                    <Button
-                                                                        color="error"
-                                                                        size="small"
-                                                                        onClick={() =>
-                                                                            handleRemoveItem(
+                                                                    {additionalQuotationItems.length >
+                                                                        1 && (
+                                                                        <Button
+                                                                            color="error"
+                                                                            size="small"
+                                                                            onClick={() =>
+                                                                                handleRemoveItem(
+                                                                                    index,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            Remove
+                                                                        </Button>
+                                                                    )}
+                                                                </Box>
+
+                                                                <TextField
+                                                                    fullWidth
+                                                                    required
+                                                                    label="Item Name"
+                                                                    placeholder="e.g. Stage Decoration"
+                                                                    value={
+                                                                        item.name
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        handleItemChange(
+                                                                            index,
+                                                                            'name',
+                                                                            e.target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                />
+
+                                                                <TextField
+                                                                    fullWidth
+                                                                    label="Item Description"
+                                                                    placeholder="Optional details"
+                                                                    value={
+                                                                        item.description
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        handleItemChange(
+                                                                            index,
+                                                                            'description',
+                                                                            e.target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                />
+
+                                                                <Box
+                                                                    sx={{
+                                                                        display:
+                                                                            'grid',
+                                                                        gridTemplateColumns:
+                                                                            {
+                                                                                xs: '1fr',
+                                                                                sm: '1fr 1fr',
+                                                                            },
+                                                                        gap: 2,
+                                                                    }}
+                                                                >
+                                                                    <TextField
+                                                                        required
+                                                                        type="number"
+                                                                        label="Quantity"
+                                                                        value={
+                                                                            item.quantity
+                                                                        }
+                                                                        slotProps={{
+                                                                            htmlInput:
+                                                                                {
+                                                                                    min: 1,
+                                                                                    step: 1,
+                                                                                },
+                                                                        }}
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            handleItemChange(
                                                                                 index,
+                                                                                'quantity',
+                                                                                e.target
+                                                                                    .value ===
+                                                                                ''
+                                                                                    ? 0
+                                                                                    : Number(
+                                                                                          e
+                                                                                              .target
+                                                                                              .value,
+                                                                                      ),
                                                                             )
                                                                         }
-                                                                    >
-                                                                        Remove
-                                                                    </Button>
-                                                                )}
-                                                            </Box>
+                                                                    />
 
-                                                            <TextField
-                                                                fullWidth
-                                                                required
-                                                                label="Item Name"
-                                                                placeholder="e.g. Stage Decoration"
-                                                                value={item.name}
-                                                                onChange={(e) =>
-                                                                    handleItemChange(
-                                                                        index,
-                                                                        'name',
-                                                                        e.target
-                                                                            .value,
-                                                                    )
-                                                                }
-                                                            />
+                                                                    <TextField
+                                                                        required
+                                                                        type="number"
+                                                                        label="Unit Price (₹)"
+                                                                        placeholder="Enter unit price"
+                                                                        value={
+                                                                            item.unitPrice
+                                                                        }
+                                                                        slotProps={{
+                                                                            htmlInput:
+                                                                                {
+                                                                                    min: 0,
+                                                                                    step: 0.01,
+                                                                                },
+                                                                        }}
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            handleItemChange(
+                                                                                index,
+                                                                                'unitPrice',
+                                                                                e.target
+                                                                                    .value ===
+                                                                                ''
+                                                                                    ? ''
+                                                                                    : Number(
+                                                                                          e
+                                                                                              .target
+                                                                                              .value,
+                                                                                      ),
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                </Box>
 
-                                                            <TextField
-                                                                fullWidth
-                                                                label="Item Description"
-                                                                placeholder="Optional details"
-                                                                value={
-                                                                    item.description
-                                                                }
-                                                                onChange={(e) =>
-                                                                    handleItemChange(
-                                                                        index,
-                                                                        'description',
-                                                                        e.target
-                                                                            .value,
-                                                                    )
-                                                                }
-                                                            />
-
-                                                            <Box
-                                                                sx={{
-                                                                    display: 'grid',
-                                                                    gridTemplateColumns:
-                                                                        {
-                                                                            xs: '1fr',
-                                                                            sm: '1fr 1fr',
-                                                                        },
-                                                                    gap: 2,
-                                                                }}
-                                                            >
-                                                                <TextField
-                                                                    required
-                                                                    type="number"
-                                                                    label="Quantity"
-                                                                    value={
-                                                                        item.quantity
-                                                                    }
-                                                                    slotProps={{
-                                                                        htmlInput:
-                                                                            {
-                                                                                min: 1,
-                                                                                step: 1,
-                                                                            },
-                                                                    }}
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        handleItemChange(
-                                                                            index,
-                                                                            'quantity',
-                                                                            Number(
-                                                                                e
-                                                                                    .target
-                                                                                    .value,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                />
-
-                                                                <TextField
-                                                                    required
-                                                                    type="number"
-                                                                    label="Unit Price (₹)"
-                                                                    value={
-                                                                        item.unitPrice
-                                                                    }
-                                                                    slotProps={{
-                                                                        htmlInput:
-                                                                            {
-                                                                                min: 0,
-                                                                                step: 0.01,
-                                                                            },
-                                                                    }}
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        handleItemChange(
-                                                                            index,
-                                                                            'unitPrice',
-                                                                            Number(
-                                                                                e
-                                                                                    .target
-                                                                                    .value,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                />
-                                                            </Box>
-
-                                                            <Typography
-                                                                variant="body2"
-                                                                color="text.secondary"
-                                                            >
-                                                                Item total:{' '}
-                                                                {(
-                                                                    item.quantity *
-                                                                    item.unitPrice
-                                                                ).toLocaleString(
-                                                                    'en-IN',
-                                                                    {
-                                                                        style: 'currency',
-                                                                        currency:
-                                                                            'INR',
-                                                                    },
-                                                                )}
-                                                            </Typography>
-                                                        </Stack>
-                                                    </Card>
-                                                ))}
+                                                                <Typography
+                                                                    variant="body2"
+                                                                    color="text.secondary"
+                                                                >
+                                                                    Item total:{' '}
+                                                                    {formatBudget(
+                                                                        item.quantity *
+                                                                            (item.unitPrice ===
+                                                                            ''
+                                                                                ? 0
+                                                                                : item.unitPrice),
+                                                                    )}
+                                                                </Typography>
+                                                            </Stack>
+                                                        </Card>
+                                                    ),
+                                                )}
 
                                                 <Button
                                                     variant="outlined"
@@ -1105,12 +1850,66 @@ function OrganizerAvailableEventsPage() {
 
                                                 <Divider />
 
-                                                {/* Price summary */}
+                                                {/* PRICE SUMMARY */}
                                                 <Card
                                                     variant="outlined"
                                                     sx={{ p: 2 }}
                                                 >
                                                     <Stack spacing={2}>
+                                                        <Typography
+                                                            variant="subtitle1"
+                                                            sx={{
+                                                                fontWeight: 700,
+                                                            }}
+                                                        >
+                                                            Quotation Price
+                                                            Summary
+                                                        </Typography>
+
+                                                        {items.map(
+                                                            (item, index) => (
+                                                                <Box
+                                                                    key={index}
+                                                                    sx={{
+                                                                        display:
+                                                                            'flex',
+                                                                        justifyContent:
+                                                                            'space-between',
+                                                                        gap: 2,
+                                                                    }}
+                                                                >
+                                                                    <Typography
+                                                                        variant="body2"
+                                                                        color="text.secondary"
+                                                                    >
+                                                                        {item.name ||
+                                                                            `Item ${index + 1}`}{' '}
+                                                                        ×{' '}
+                                                                        {
+                                                                            item.quantity
+                                                                        }
+                                                                    </Typography>
+
+                                                                    <Typography
+                                                                        variant="body2"
+                                                                        sx={{
+                                                                            fontWeight: 600,
+                                                                        }}
+                                                                    >
+                                                                        {formatBudget(
+                                                                            item.quantity *
+                                                                                (item.unitPrice ===
+                                                                                ''
+                                                                                    ? 0
+                                                                                    : item.unitPrice),
+                                                                        )}
+                                                                    </Typography>
+                                                                </Box>
+                                                            ),
+                                                        )}
+
+                                                        <Divider />
+
                                                         <Box
                                                             sx={{
                                                                 display: 'flex',
@@ -1140,10 +1939,15 @@ function OrganizerAvailableEventsPage() {
                                                             value={discount}
                                                             onChange={(e) =>
                                                                 setDiscount(
-                                                                    Number(
-                                                                        e.target
-                                                                            .value,
-                                                                    ),
+                                                                    e.target
+                                                                        .value ===
+                                                                    ''
+                                                                        ? 0
+                                                                        : Number(
+                                                                              e
+                                                                                  .target
+                                                                                  .value,
+                                                                          ),
                                                                 )
                                                             }
                                                             slotProps={{
@@ -1228,11 +2032,7 @@ function OrganizerAvailableEventsPage() {
                                                     type="submit"
                                                     variant="contained"
                                                     size="large"
-                                                    disabled={
-                                                        submitting ||
-                                                        servicesLoading ||
-                                                        services.length === 0
-                                                    }
+                                                    disabled={submitting}
                                                 >
                                                     {submitting ? (
                                                         <>
@@ -1255,26 +2055,49 @@ function OrganizerAvailableEventsPage() {
                         </DialogContent>
 
                         <DialogActions sx={{ px: 3, py: 2 }}>
-                            {quotationSuccess && (
-                                <Button
-                                    variant="contained"
-                                    onClick={handleCloseEvent}
-                                >
-                                    Done
-                                </Button>
-                            )}
-
-                            {!quotationSuccess && (
-                                <Button
-                                    onClick={handleCloseEvent}
-                                    disabled={submitting}
-                                >
-                                    Close
-                                </Button>
-                            )}
+                            <Button
+                                onClick={handleCloseEvent}
+                                disabled={submitting}
+                            >
+                                Close
+                            </Button>
                         </DialogActions>
                     </>
                 )}
+            </Dialog>
+
+            {/* IMAGE PREVIEW DIALOG */}
+            <Dialog
+                open={Boolean(previewImage)}
+                onClose={() => setPreviewImage(null)}
+                fullWidth
+                maxWidth="md"
+            >
+                <DialogTitle>
+                    Customer Decoration Inspiration
+                </DialogTitle>
+
+                <DialogContent>
+                    {previewImage && (
+                        <Box
+                            component="img"
+                            src={previewImage}
+                            alt="Customer decoration inspiration"
+                            sx={{
+                                width: '100%',
+                                maxHeight: '75vh',
+                                objectFit: 'contain',
+                                display: 'block',
+                            }}
+                        />
+                    )}
+                </DialogContent>
+
+                <DialogActions>
+                    <Button onClick={() => setPreviewImage(null)}>
+                        Close
+                    </Button>
+                </DialogActions>
             </Dialog>
         </Box>
     );

@@ -17,24 +17,30 @@ export interface QuotationItem {
 }
 
 export interface CustomerQuotation {
-  _id: string;
-  enquiryId?: string;
-  customerId: string;
-  organizerId: string;
-  eventId?: string;
-  organizerServiceId: string;
-  title: string;
-  description: string;
-  items: QuotationItem[];
-  subtotal: number;
-  discount: number;
-  totalAmount: number;
-  currency: string;
-  termsAndConditions?: string;
-  validUntil: string;
-  status: QuotationStatus;
-  createdAt: string;
-  updatedAt: string;
+    _id: string;
+    quotationType?: 'event' | 'enquiry';
+
+    enquiryId?: string;
+    customerId: string;
+    organizerId: string;
+    eventId?: string | { _id?: string } | null;
+    organizerServiceId: string;
+
+    title: string;
+    description: string;
+
+    items: QuotationItem[];
+    subtotal: number;
+    discount: number;
+    totalAmount: number;
+    currency: string;
+
+    termsAndConditions?: string;
+    validUntil: string;
+
+    status: QuotationStatus;
+    createdAt: string;
+    updatedAt: string;
 }
 
 export interface CreateQuotationPayload {
@@ -55,16 +61,13 @@ export interface CreateQuotationPayload {
 
 export interface CreateEventQuotationPayload {
   eventId: string;
-  organizerServiceId: string;
-  title: string;
-  description: string;
   items: {
     name: string;
     description?: string;
     quantity: number;
     unitPrice: number;
   }[];
-  discount: number;
+  discount?: number;
   termsAndConditions?: string;
   validUntil: string;
 }
