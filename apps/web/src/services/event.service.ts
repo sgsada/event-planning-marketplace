@@ -75,6 +75,7 @@ export interface CreateEventPayload {
   additionalRequirements?: string;
   selectedServiceIds?: string[];
   status?: 'draft' | 'planning';
+  requestedServices?: RequestedQuotationService[];
 }
 
 export interface DuplicateEventInfo {
@@ -108,6 +109,22 @@ export interface PublishEventResponse {
   };
 }
 
+interface RequestedQuotationService {
+  serviceType:
+    | 'party-host'
+    | 'tattoo-artist'
+    | 'dj'
+    | 'mehendi-artist'
+    | 'magician'
+    | 'mascot'
+    | 'balloon-decoration'
+    | 'theme-character';
+  quantity?: number;
+  crowdCount?: number;
+  speakerCount?: number;
+  notes?: string;
+}
+
 const createEventFormData = (
   payload: Partial<CreateEventPayload>,
   images: File[],
@@ -117,11 +134,17 @@ const createEventFormData = (
   Object.entries(payload).forEach(([key, value]) => {
     if (value === undefined || value === null) return;
 
+    if (key === 'requestedServices') {
+      formData.append(key, JSON.stringify(value));
+      return;
+    }
+
     if (Array.isArray(value)) {
       formData.append(key, JSON.stringify(value));
-    } else {
-      formData.append(key, String(value));
+      return;
     }
+
+    formData.append(key, String(value));
   });
 
   images.forEach((image) => {

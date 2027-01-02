@@ -155,6 +155,22 @@ const initialFormData: EventFormState = {
   additionalRequirements: '',
 };
 
+interface RequestedQuotationService {
+  serviceType:
+  | 'party-host'
+  | 'tattoo-artist'
+  | 'dj'
+  | 'mehendi-artist'
+  | 'magician'
+  | 'mascot'
+  | 'balloon-decoration'
+  | 'theme-character';
+  quantity?: number;
+  crowdCount?: number;
+  speakerCount?: number;
+  notes?: string;
+}
+
 const occasionOptions: { value: EventOccasion; label: string }[] = [
   { value: 'birthday', label: 'Birthday' },
   { value: 'wedding', label: 'Wedding' },
@@ -465,25 +481,21 @@ const CustomerEventsPage = () => {
   const [events, setEvents] = useState<BirthdayEvent[]>([]);
   const [customerBookings, setCustomerBookings] = useState<DirectBooking[]>([]);
   const [publishErrorDialog, setPublishErrorDialog] = useState('');
+  const [requestedServices, setRequestedServices] = useState<RequestedQuotationService[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [formError, setFormError] = useState('');
-  const [bookingCustomizations, setBookingCustomizations] =
-    useState<Record<string, CustomerPackageCustomization>>({});
+  const [bookingCustomizations, setBookingCustomizations] = useState<Record<string, CustomerPackageCustomization>>({});
 
   const [customEventDialogOpen, setCustomEventDialogOpen] = useState(false);
   const [packageBookingDialogOpen, setPackageBookingDialogOpen] = useState(false);
 
-  const [customEventStep, setCustomEventStep] = useState<'details' | 'review'>(
-    'details',
-  );
+  const [customEventStep, setCustomEventStep] = useState<'details' | 'review'>('details',);
 
-  const [packageBookingStep, setPackageBookingStep] = useState<
-    'details' | 'review'
-  >('details');
+  const [packageBookingStep, setPackageBookingStep] = useState<'details' | 'review'>('details');
 
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
@@ -492,11 +504,9 @@ const CustomerEventsPage = () => {
 
   const [formData, setFormData] = useState<EventFormState>(initialFormData);
 
-  const [selectedThemePhoto, setSelectedThemePhoto] =
-    useState<SelectedThemePhoto | null>(null);
+  const [selectedThemePhoto, setSelectedThemePhoto] = useState<SelectedThemePhoto | null>(null);
 
-  const [selectedThemePackage, setSelectedThemePackage] =
-    useState<SelectedThemePackage | null>(null);
+  const [selectedThemePackage, setSelectedThemePackage] = useState<SelectedThemePackage | null>(null);
 
   const [inspirationFiles, setInspirationFiles] = useState<File[]>([]);
   const [inspirationPreviews, setInspirationPreviews] = useState<string[]>([]);
@@ -506,14 +516,11 @@ const CustomerEventsPage = () => {
 
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
-  const [duplicateEvent, setDuplicateEvent] =
-    useState<DuplicateEventInfo | null>(null);
+  const [duplicateEvent, setDuplicateEvent] = useState<DuplicateEventInfo | null>(null);
 
-  const [duplicatePublishEventId, setDuplicatePublishEventId] =
-    useState<string | null>(null);
+  const [duplicatePublishEventId, setDuplicatePublishEventId] = useState<string | null>(null);
 
-  const [duplicatePublishMessage, setDuplicatePublishMessage] =
-    useState('');
+  const [duplicatePublishMessage, setDuplicatePublishMessage] = useState('');
 
   useEffect(() => {
     const previews = inspirationFiles.map((file) =>
@@ -854,6 +861,7 @@ const CustomerEventsPage = () => {
       : {}),
     venueType: formData.venueType,
     additionalRequirements: formData.additionalRequirements.trim(),
+    requestedServices,
     status: 'draft',
   });
 
@@ -1123,7 +1131,9 @@ const CustomerEventsPage = () => {
       }
 
       if (!editingEventId && inspirationFiles.length === 0) {
-        setFormError('Please upload at least one event photo before continuing.');
+        setFormError(
+          'Please upload at least one event photo before continuing.',
+        );
         return;
       }
 
@@ -1133,8 +1143,6 @@ const CustomerEventsPage = () => {
 
     setErrorMessage('');
     setSuccessMessage('');
-
-    // Keep the rest of your existing function unchanged.
 
     // Do not create another event if person, date and venue already match.
     if (!editingEventId) {
@@ -1152,7 +1160,10 @@ const CustomerEventsPage = () => {
     try {
       setSaving(true);
 
-      const payload = getEventPayload();
+      const payload = {
+        ...getEventPayload(),
+        requestedServices,
+      };
 
       if (editingEventId) {
         await updateEvent(
@@ -1161,10 +1172,14 @@ const CustomerEventsPage = () => {
           inspirationFiles,
         );
 
-        setSuccessMessage('Your event has been updated successfully.');
+        setSuccessMessage(
+          'Your event has been updated successfully.',
+        );
       } else {
         if (inspirationFiles.length === 0) {
-          setFormError('Please upload at least one event photo before creating your event.');
+          setFormError(
+            'Please upload at least one event photo before creating your event.',
+          );
           setCustomEventStep('details');
           return;
         }
@@ -1183,6 +1198,7 @@ const CustomerEventsPage = () => {
       setSelectedThemePackage(null);
       setEditingEventId(null);
       setInspirationFiles([]);
+      setRequestedServices([]);
 
       await fetchEvents();
     } catch (error) {
@@ -1356,237 +1372,487 @@ const CustomerEventsPage = () => {
     });
   };
 
-  const renderEventFields = (packageMode: boolean) => (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-      }}
-    >
-      <TextField
-        select
-        fullWidth
-        label="Occasion"
-        value={formData.occasion}
-        onChange={(event) =>
-          handleFieldChange('occasion', event.target.value)
+  const renderEventFields = (packageMode: boolean) => {
+    const quotationServiceOptions = [
+      {
+        value: 'party-host',
+        label: 'Party Host / Games Host',
+        field: 'quantity',
+        fieldLabel: 'Number of Hosts',
+      },
+      {
+        value: 'tattoo-artist',
+        label: 'Tattoo Artist',
+        field: 'crowdCount',
+        fieldLabel: 'Expected Crowd Count',
+      },
+      {
+        value: 'dj',
+        label: 'DJ',
+        field: 'speakerCount',
+        fieldLabel: 'Number of Speakers',
+      },
+      {
+        value: 'mehendi-artist',
+        label: 'Mehendi Artist',
+        field: 'crowdCount',
+        fieldLabel: 'Expected Crowd Count',
+      },
+      {
+        value: 'magician',
+        label: 'Magician',
+        field: 'quantity',
+        fieldLabel: 'Number of Magicians',
+      },
+      {
+        value: 'mascot',
+        label: 'Mascot',
+        field: 'quantity',
+        fieldLabel: 'Number of Mascots',
+      },
+      {
+        value: 'balloon-decoration',
+        label: 'Balloon Decoration',
+        field: 'quantity',
+        fieldLabel: 'Number of Baloons',
+      },
+      {
+        value: 'theme-character',
+        label: 'Theme Characters',
+        field: 'quantity',
+        fieldLabel: 'Number of Characters',
+      },
+    ] as const;
+
+    const toggleQuotationService = (
+      serviceType: RequestedQuotationService['serviceType'],
+    ) => {
+      setRequestedServices((previous) => {
+        const alreadySelected = previous.some(
+          (service) => service.serviceType === serviceType,
+        );
+
+        if (alreadySelected) {
+          return previous.filter(
+            (service) => service.serviceType !== serviceType,
+          );
         }
-        required
-        disabled={packageMode}
+
+        return [
+          ...previous,
+          {
+            serviceType,
+            ...(serviceType === 'dj'
+              ? { speakerCount: 1 }
+              : serviceType === 'tattoo-artist' ||
+                serviceType === 'mehendi-artist'
+                ? { crowdCount: 1 }
+                : { quantity: 1 }),
+          },
+        ];
+      });
+    };
+
+    const updateQuotationService = (
+      serviceType: RequestedQuotationService['serviceType'],
+      field: 'quantity' | 'crowdCount' | 'speakerCount',
+      value: number,
+    ) => {
+      setRequestedServices((previous) =>
+        previous.map((service) =>
+          service.serviceType === serviceType
+            ? { ...service, [field]: value }
+            : service,
+        ),
+      );
+    };
+
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+        }}
       >
-        {occasionOptions.map((option) => (
-          <MenuItem key={option.value} value={option.value}>
-            {option.label}
-          </MenuItem>
-        ))}
-      </TextField>
+        <TextField
+          select
+          fullWidth
+          label="Occasion"
+          value={formData.occasion}
+          onChange={(event) =>
+            handleFieldChange('occasion', event.target.value)
+          }
+          required
+          disabled={packageMode}
+        >
+          {occasionOptions.map((option) => (
+            <MenuItem key={option.value} value={option.value}>
+              {option.label}
+            </MenuItem>
+          ))}
+        </TextField>
 
-      <TextField
-        fullWidth
-        label="Person Name / Event Name"
-        value={formData.birthdayPersonName}
-        onChange={(event) =>
-          handleFieldChange('birthdayPersonName', event.target.value)
-        }
-        required
-      />
-
-      {formData.occasion === 'birthday' && (
         <TextField
           fullWidth
-          type="number"
-          label="Age"
-          value={formData.age}
+          label="Person Name / Event Name"
+          value={formData.birthdayPersonName}
           onChange={(event) =>
-            handleFieldChange('age', event.target.value)
+            handleFieldChange('birthdayPersonName', event.target.value)
           }
+          required
+        />
+
+        {formData.occasion === 'birthday' && (
+          <TextField
+            fullWidth
+            type="number"
+            label="Age"
+            value={formData.age}
+            onChange={(event) =>
+              handleFieldChange('age', event.target.value)
+            }
+            slotProps={{
+              htmlInput: { min: 0, max: 120 },
+            }}
+          />
+        )}
+
+        <TextField
+          fullWidth
+          type="date"
+          label="Event Date"
+          value={formData.eventDate}
+          onChange={(event) =>
+            handleFieldChange('eventDate', event.target.value)
+          }
+          required
           slotProps={{
-            htmlInput: { min: 0, max: 120 },
+            inputLabel: { shrink: true },
+            htmlInput: {
+              min: packageMode
+                ? new Date().toISOString().slice(0, 10)
+                : undefined,
+            },
           }}
         />
-      )}
 
-      <TextField
-        fullWidth
-        type="date"
-        label="Event Date"
-        value={formData.eventDate}
-        onChange={(event) =>
-          handleFieldChange('eventDate', event.target.value)
-        }
-        required
-        slotProps={{
-          inputLabel: { shrink: true },
-          htmlInput: {
-            min: packageMode
-              ? new Date().toISOString().slice(0, 10)
-              : undefined,
-          },
-        }}
-      />
+        <EventTimeField
+          value={formData.eventTime}
+          onChange={(value) => handleFieldChange('eventTime', value)}
+        />
 
-      <EventTimeField
-        value={formData.eventTime}
-        onChange={(value) => handleFieldChange('eventTime', value)}
-      />
+        <TextField
+          fullWidth
+          label="Venue Address"
+          value={formData.venueAddress}
+          onChange={(event) =>
+            handleFieldChange('venueAddress', event.target.value)
+          }
+          required
+          multiline
+          minRows={2}
+        />
 
-      <TextField
-        fullWidth
-        label="Venue Address"
-        value={formData.venueAddress}
-        onChange={(event) =>
-          handleFieldChange('venueAddress', event.target.value)
-        }
-        required
-        multiline
-        minRows={2}
-      />
+        <TextField
+          fullWidth
+          label="Theme"
+          value={formData.theme}
+          onChange={(event) =>
+            handleFieldChange('theme', event.target.value)
+          }
+          required
+          disabled={packageMode}
+        />
 
-      <TextField
-        fullWidth
-        label="Theme"
-        value={formData.theme}
-        onChange={(event) =>
-          handleFieldChange('theme', event.target.value)
-        }
-        required
-        disabled={packageMode}
-      />
-
-      {!packageMode && (
-        <>
-          <TextField
-            select
-            fullWidth
-            label="Venue Type"
-            value={formData.venueType}
-            onChange={(event) =>
-              handleFieldChange('venueType', event.target.value)
-            }
-          >
-            <MenuItem value="not-decided">Not decided</MenuItem>
-            <MenuItem value="indoor">Indoor</MenuItem>
-            <MenuItem value="outdoor">Outdoor</MenuItem>
-          </TextField>
-
-          <Box>
-            <Typography
-              sx={{
-                fontWeight: 700,
-                color: '#542044',
-                mb: 0.5,
-              }}
+        {!packageMode && (
+          <>
+            <TextField
+              select
+              fullWidth
+              label="Venue Type"
+              value={formData.venueType}
+              onChange={(event) =>
+                handleFieldChange('venueType', event.target.value)
+              }
             >
-              Inspiration Images
-            </Typography>
+              <MenuItem value="not-decided">Not decided</MenuItem>
+              <MenuItem value="indoor">Indoor</MenuItem>
+              <MenuItem value="outdoor">Outdoor</MenuItem>
+            </TextField>
 
-            <Typography
-              sx={{
-                fontSize: 13,
-                color: 'text.secondary',
-                mb: 1.5,
-              }}
-            >
-              Upload up to 5 images showing the decoration or event style
-              you have in mind. JPG, PNG and WEBP files, maximum 10 MB each.
-            </Typography>
-
-            <Button
-              component="label"
-              variant="outlined"
-              disabled={inspirationFiles.length >= 5}
-              sx={{
-                borderColor: '#A63D70',
-                color: '#A63D70',
-              }}
-            >
-              Add Inspiration Images
-              <input
-                hidden
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={handleInspirationFilesChange}
-              />
-            </Button>
-
-            <Typography
-              sx={{
-                fontSize: 12,
-                color: 'text.secondary',
-                mt: 0.75,
-              }}
-            >
-              {inspirationFiles.length} of 5 images selected
-            </Typography>
-
-            {inspirationPreviews.length > 0 && (
-              <Box
+            {/* INSPIRATION IMAGES */}
+            <Box>
+              <Typography
                 sx={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: 1.5,
-                  mt: 2,
+                  fontWeight: 700,
+                  color: '#542044',
+                  mb: 0.5,
                 }}
               >
-                {inspirationPreviews.map((preview, index) => (
-                  <Box
-                    key={`${preview}-${index}`}
-                    sx={{
-                      position: 'relative',
-                      minWidth: 0,
-                    }}
-                  >
-                    <Box
-                      component="img"
-                      src={preview}
-                      alt={`Inspiration ${index + 1}`}
-                      sx={{
-                        width: '100%',
-                        height: 105,
-                        objectFit: 'cover',
-                        borderRadius: 2,
-                        border: '1px solid #F1DCE8',
-                      }}
-                    />
+                Upload Your Decoration Reference Images
+              </Typography>
 
-                    <Button
-                      size="small"
-                      color="error"
-                      onClick={() => handleRemoveInspirationFile(index)}
+              <Typography
+                sx={{
+                  fontSize: 13,
+                  color: 'text.secondary',
+                  mb: 1.5,
+                }}
+              >
+                Upload up to 5 images showing the decoration or event style
+                you have in mind. JPG, PNG and WEBP files, maximum 10 MB each.
+              </Typography>
+
+              <Button
+                component="label"
+                variant="outlined"
+                disabled={inspirationFiles.length >= 5}
+                sx={{
+                  borderColor: '#A63D70',
+                  color: '#A63D70',
+                }}
+              >
+                Add Inspiration Images
+                <input
+                  hidden
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleInspirationFilesChange}
+                />
+              </Button>
+
+              <Typography
+                sx={{
+                  fontSize: 12,
+                  color: 'text.secondary',
+                  mt: 0.75,
+                }}
+              >
+                {inspirationFiles.length} of 5 images selected
+              </Typography>
+
+              {inspirationPreviews.length > 0 && (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: 1.5,
+                    mt: 2,
+                  }}
+                >
+                  {inspirationPreviews.map((preview, index) => (
+                    <Box
+                      key={`${preview}-${index}`}
                       sx={{
+                        position: 'relative',
                         minWidth: 0,
-                        p: 0.25,
-                        mt: 0.5,
-                        fontSize: 12,
                       }}
                     >
-                      Remove
-                    </Button>
-                  </Box>
-                ))}
-              </Box>
-            )}
-          </Box>
-        </>
-      )}
+                      <Box
+                        component="img"
+                        src={preview}
+                        alt={`Inspiration ${index + 1}`}
+                        sx={{
+                          width: '100%',
+                          height: 105,
+                          objectFit: 'cover',
+                          borderRadius: 2,
+                          border: '1px solid #F1DCE8',
+                        }}
+                      />
 
-      <TextField
-        fullWidth
-        label="Additional Requirements"
-        value={formData.additionalRequirements}
-        onChange={(event) =>
-          handleFieldChange(
-            'additionalRequirements',
-            event.target.value,
-          )
-        }
-        multiline
-        minRows={3}
-      />
-    </Box>
-  );
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={() =>
+                          handleRemoveInspirationFile(index)
+                        }
+                        sx={{
+                          minWidth: 0,
+                          p: 0.25,
+                          mt: 0.5,
+                          fontSize: 12,
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </Box>
+                  ))}
+                </Box>
+              )}
+            </Box>
+
+            {/* SERVICES REQUIRED FOR QUOTATION */}
+            <Box
+              sx={{
+                mt: 1,
+                p: 2,
+                border: '1px solid #E8C5D8',
+                borderRadius: 2.5,
+                bgcolor: '#FFFBFD',
+              }}
+            >
+              <Typography
+                sx={{
+                  fontSize: 17,
+                  fontWeight: 800,
+                  color: '#542044',
+                  mb: 0.5,
+                }}
+              >
+                Services You Need
+              </Typography>
+
+              <Typography
+                sx={{
+                  fontSize: 13,
+                  color: 'text.secondary',
+                  mb: 2,
+                }}
+              >
+                Select all the additional services you need for your
+                celebration. Our team will prepare a quotation based on
+                your requirements.
+              </Typography>
+
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 1.5,
+                }}
+              >
+                {quotationServiceOptions.map((option) => {
+                  const selectedService = requestedServices.find(
+                    (service) => service.serviceType === option.value,
+                  );
+
+                  const isSelected = Boolean(selectedService);
+
+                  return (
+                    <Box
+                      key={option.value}
+                      sx={{
+                        border: '1px solid',
+                        borderColor: isSelected
+                          ? '#A63D70'
+                          : '#EADCE4',
+                        borderRadius: 2,
+                        p: 1.5,
+                        bgcolor: isSelected ? '#FFF4F9' : '#FFFFFF',
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 1,
+                        }}
+                      >
+                        <Typography
+                          sx={{
+                            fontWeight: 700,
+                            color: '#542044',
+                            fontSize: 14,
+                          }}
+                        >
+                          {option.label}
+                        </Typography>
+
+                        <Button
+                          size="small"
+                          variant={isSelected ? 'contained' : 'outlined'}
+                          onClick={() =>
+                            toggleQuotationService(option.value)
+                          }
+                          sx={{
+                            minWidth: 85,
+                            textTransform: 'none',
+                            fontWeight: 700,
+                            bgcolor: isSelected ? '#D32F2F' : 'transparent',
+                            borderColor: isSelected ? '#D32F2F' : '#A63D70',
+                            color: isSelected ? '#FFFFFF' : '#A63D70',
+                            '&:hover': {
+                              bgcolor: isSelected ? '#B71C1C' : '#FFF0F5',
+                              borderColor: isSelected ? '#B71C1C' : '#7B2D62',
+                            },
+                          }}
+                        >
+                          {isSelected ? 'Remove' : 'Add'}
+                        </Button>
+                      </Box>
+
+                      {selectedService && (
+                        <TextField
+                          fullWidth
+                          type="number"
+                          size="small"
+                          label={option.fieldLabel}
+                          value={selectedService[option.field]}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+
+                            if (
+                              event.target.value === '' ||
+                              !Number.isFinite(value) ||
+                              value < 1
+                            ) {
+                              return;
+                            }
+
+                            updateQuotationService(
+                              option.value,
+                              option.field,
+                              value,
+                            );
+                          }}
+                          slotProps={{
+                            htmlInput: {
+                              min: 1,
+                              step: 1,
+                            },
+                          }}
+                          sx={{ mt: 1.5 }}
+                        />
+                      )}
+                    </Box>
+                  );
+                })}
+              </Box>
+
+              <Typography
+                sx={{
+                  mt: 1.5,
+                  fontSize: 12,
+                  color: 'text.secondary',
+                }}
+              >
+                {requestedServices.length} service(s) selected for quotation.
+              </Typography>
+            </Box>
+          </>
+        )}
+
+        <TextField
+          fullWidth
+          label="Additional Requirements"
+          value={formData.additionalRequirements}
+          onChange={(event) =>
+            handleFieldChange(
+              'additionalRequirements',
+              event.target.value,
+            )
+          }
+          multiline
+          minRows={3}
+        />
+      </Box>
+    );
+  };
 
   const renderReviewRow = (label: string, value: string) => (
     <Box
@@ -1780,222 +2046,368 @@ const CustomerEventsPage = () => {
     );
   };
 
-  const renderCustomEventReview = () => (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-      <Alert severity="info">
-        Please review your event information before saving. You can go back
-        to make changes if anything is incorrect.
-      </Alert>
+  const renderCustomEventReview = () => {
+    const serviceLabels: Record<string, string> = {
+      'party-host': 'Party Host / Games Host',
+      'tattoo-artist': 'Tattoo Artist',
+      dj: 'DJ',
+      'mehendi-artist': 'Mehendi Artist',
+      magician: 'Magician',
+      mascot: 'Mascot',
+      'balloon-decoration': 'Balloon Decoration',
+      'theme-character': 'Theme Characters',
+    };
 
-      <Box
-        sx={{
-          p: 2,
-          border: '1px solid #F1DCE8',
-          borderRadius: 2.5,
-          bgcolor: '#FFFBFD',
-        }}
-      >
-        <Typography
+    const getServiceRequirement = (
+      service: RequestedQuotationService,
+    ) => {
+      switch (service.serviceType) {
+        case 'tattoo-artist':
+        case 'mehendi-artist':
+          return `Expected Crowd Count: ${service.crowdCount ?? 1}`;
+
+        case 'dj':
+          return `Number of Speakers: ${service.speakerCount ?? 1}`;
+
+        default:
+          return `Quantity: ${service.quantity ?? 1}`;
+      }
+    };
+
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+        <Alert severity="info">
+          Please review your event information before saving. You can go back
+          to make changes if anything is incorrect.
+        </Alert>
+
+        {/* EVENT INFORMATION */}
+        <Box
           sx={{
-            fontWeight: 800,
-            color: '#542044',
-            fontSize: 17,
-            mb: 1,
+            p: 2,
+            border: '1px solid #F1DCE8',
+            borderRadius: 2.5,
+            bgcolor: '#FFFBFD',
           }}
         >
-          Event Information
-        </Typography>
-
-        {renderReviewRow(
-          'Occasion',
-          occasionOptions.find((item) => item.value === formData.occasion)?.label ||
-          formData.occasion,
-        )}
-
-        {renderReviewRow('Person / Event Name', formData.birthdayPersonName)}
-
-        {formData.occasion === 'birthday' &&
-          renderReviewRow('Age', formData.age)}
-
-        {renderReviewRow('Event Date', formData.eventDate)}
-
-        {renderReviewRow('Event Time', formatDisplayTime(formData.eventTime))}
-
-        {renderReviewRow('Venue Address', formData.venueAddress)}
-
-        {renderReviewRow('Theme', formData.theme)}
-
-        {renderReviewRow(
-          'Venue Type',
-          formData.venueType === 'not-decided'
-            ? 'Not decided'
-            : formData.venueType === 'indoor'
-              ? 'Indoor'
-              : 'Outdoor',
-        )}
-
-        {renderReviewRow(
-          'Additional Requirements',
-          formData.additionalRequirements,
-        )}
-      </Box>
-
-      {selectedThemePhoto && (
-        <Box>
           <Typography
             sx={{
               fontWeight: 800,
               color: '#542044',
+              fontSize: 17,
               mb: 1,
             }}
           >
-            Selected Theme Image
+            Event Information
           </Typography>
 
-          <Box
-            component="img"
-            src={selectedThemePhoto.mediaUrl}
-            alt={selectedThemePhoto.title}
-            sx={{
-              width: '100%',
-              maxHeight: 190,
-              objectFit: 'cover',
-              borderRadius: 2,
-            }}
-          />
+          {renderReviewRow(
+            'Occasion',
+            occasionOptions.find(
+              (item) => item.value === formData.occasion,
+            )?.label || formData.occasion,
+          )}
 
-          <Typography sx={{ mt: 0.75, fontSize: 13, color: 'text.secondary' }}>
-            {selectedThemePhoto.title}
-          </Typography>
+          {renderReviewRow(
+            'Person / Event Name',
+            formData.birthdayPersonName,
+          )}
+
+          {formData.occasion === 'birthday' &&
+            renderReviewRow('Age', formData.age)}
+
+          {renderReviewRow('Event Date', formData.eventDate)}
+
+          {renderReviewRow(
+            'Event Time',
+            formatDisplayTime(formData.eventTime),
+          )}
+
+          {renderReviewRow('Venue Address', formData.venueAddress)}
+
+          {renderReviewRow('Theme', formData.theme)}
+
+          {renderReviewRow(
+            'Venue Type',
+            formData.venueType === 'not-decided'
+              ? 'Not decided'
+              : formData.venueType === 'indoor'
+                ? 'Indoor'
+                : 'Outdoor',
+          )}
+
+          {renderReviewRow(
+            'Additional Requirements',
+            formData.additionalRequirements,
+          )}
         </Box>
-      )}
 
-      <Box>
+        {/* SERVICES REQUESTED FOR QUOTATION */}
         <Box
           sx={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            mb: 1.5,
+            p: 2,
+            border: '1px solid #E8C5D8',
+            borderRadius: 2.5,
+            bgcolor: '#FFFBFD',
           }}
         >
           <Typography
             sx={{
               fontWeight: 800,
               color: '#542044',
+              fontSize: 17,
+              mb: 0.5,
             }}
           >
-            Inspiration Images
+            Services Requested for Quotation
           </Typography>
 
-          <Chip
-            size="small"
-            label={`${inspirationFiles.length} of 5 selected`}
+          <Typography
             sx={{
-              bgcolor: '#FFF0F6',
+              fontSize: 13,
+              color: 'text.secondary',
+              mb: 2,
+            }}
+          >
+            Review the additional services you have requested for your event.
+          </Typography>
+
+          {requestedServices.length > 0 ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              {requestedServices.map((service) => (
+                <Box
+                  key={service.serviceType}
+                  sx={{
+                    p: 1.5,
+                    borderRadius: 2,
+                    bgcolor: '#FFFFFF',
+                    border: '1px solid #F1DCE8',
+                  }}
+                >
+                  <Typography
+                    sx={{
+                      fontWeight: 700,
+                      color: '#542044',
+                      fontSize: 14,
+                    }}
+                  >
+                    {serviceLabels[service.serviceType] ||
+                      service.serviceType}
+                  </Typography>
+
+                  <Typography
+                    sx={{
+                      fontSize: 13,
+                      color: '#7B2D62',
+                      mt: 0.5,
+                    }}
+                  >
+                    {getServiceRequirement(service)}
+                  </Typography>
+
+                  {service.notes && (
+                    <Typography
+                      sx={{
+                        fontSize: 13,
+                        color: 'text.secondary',
+                        mt: 0.5,
+                      }}
+                    >
+                      Notes: {service.notes}
+                    </Typography>
+                  )}
+                </Box>
+              ))}
+            </Box>
+          ) : (
+            <Typography
+              sx={{
+                fontSize: 13,
+                color: 'text.secondary',
+              }}
+            >
+              No additional services selected.
+            </Typography>
+          )}
+
+          <Button
+            size="small"
+            onClick={() => setCustomEventStep('details')}
+            sx={{
+              mt: 1.5,
               color: '#A63D70',
               fontWeight: 700,
             }}
-          />
+          >
+            Add or Change Services
+          </Button>
         </Box>
 
-        {inspirationPreviews.length > 0 ? (
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: 'repeat(2, minmax(0, 1fr))',
-                sm: 'repeat(3, minmax(0, 1fr))',
-              },
-              gap: 1.5,
-            }}
-          >
-            {inspirationPreviews.map((preview, index) => (
-              <Box
-                key={`${preview}-${index}`}
-                sx={{
-                  position: 'relative',
-                  minWidth: 0,
-                }}
-              >
-                <Box
-                  component="img"
-                  src={preview}
-                  alt={`Inspiration image ${index + 1}`}
-                  sx={{
-                    width: '100%',
-                    height: 125,
-                    objectFit: 'cover',
-                    borderRadius: 2,
-                    border: '1px solid #F1DCE8',
-                  }}
-                />
+        {/* SELECTED THEME IMAGE */}
+        {selectedThemePhoto && (
+          <Box>
+            <Typography
+              sx={{
+                fontWeight: 800,
+                color: '#542044',
+                mb: 1,
+              }}
+            >
+              Selected Theme Image
+            </Typography>
 
-                <IconButton
-                  aria-label={`Remove inspiration image ${index + 1}`}
-                  size="small"
-                  onClick={() => handleRemoveInspirationFile(index)}
-                  sx={{
-                    position: 'absolute',
-                    top: 6,
-                    right: 6,
-                    bgcolor: 'rgba(255,255,255,0.95)',
-                    color: '#C62828',
-                    '&:hover': {
-                      bgcolor: '#fff',
-                    },
-                  }}
-                >
-                  <CloseIcon fontSize="small" />
-                </IconButton>
+            <Box
+              component="img"
+              src={selectedThemePhoto.mediaUrl}
+              alt={selectedThemePhoto.title}
+              sx={{
+                width: '100%',
+                maxHeight: 190,
+                objectFit: 'cover',
+                borderRadius: 2,
+              }}
+            />
 
-                <Typography
-                  sx={{
-                    fontSize: 12,
-                    color: 'text.secondary',
-                    mt: 0.5,
-                  }}
-                >
-                  Image {index + 1}
-                </Typography>
-              </Box>
-            ))}
-          </Box>
-        ) : (
-          <Box
-            sx={{
-              p: 2,
-              border: '1px dashed #DDB8CB',
-              borderRadius: 2,
-              textAlign: 'center',
-              bgcolor: '#FFFBFD',
-            }}
-          >
-            <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>
-              No inspiration images selected.
+            <Typography
+              sx={{
+                mt: 0.75,
+                fontSize: 13,
+                color: 'text.secondary',
+              }}
+            >
+              {selectedThemePhoto.title}
             </Typography>
           </Box>
         )}
 
-        <Button
-          size="small"
-          onClick={() => setCustomEventStep('details')}
-          sx={{
-            mt: 1.5,
-            color: '#A63D70',
-            fontWeight: 700,
-          }}
-        >
-          Add or Change Images
-        </Button>
-      </Box>
+        {/* INSPIRATION IMAGES */}
+        <Box>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              mb: 1.5,
+            }}
+          >
+            <Typography
+              sx={{
+                fontWeight: 800,
+                color: '#542044',
+              }}
+            >
+              Inspiration Images
+            </Typography>
 
-      <Alert severity="success">
-        Your event will be saved as a draft. You can publish it later when
-        you are ready to request a quotation.
-      </Alert>
-    </Box>
-  );
+            <Chip
+              size="small"
+              label={`${inspirationFiles.length} of 5 selected`}
+              sx={{
+                bgcolor: '#FFF0F6',
+                color: '#A63D70',
+                fontWeight: 700,
+              }}
+            />
+          </Box>
+
+          {inspirationPreviews.length > 0 ? (
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: 'repeat(2, minmax(0, 1fr))',
+                  sm: 'repeat(3, minmax(0, 1fr))',
+                },
+                gap: 1.5,
+              }}
+            >
+              {inspirationPreviews.map((preview, index) => (
+                <Box
+                  key={`${preview}-${index}`}
+                  sx={{
+                    position: 'relative',
+                    minWidth: 0,
+                  }}
+                >
+                  <Box
+                    component="img"
+                    src={preview}
+                    alt={`Inspiration image ${index + 1}`}
+                    sx={{
+                      width: '100%',
+                      height: 125,
+                      objectFit: 'cover',
+                      borderRadius: 2,
+                      border: '1px solid #F1DCE8',
+                    }}
+                  />
+
+                  <IconButton
+                    aria-label={`Remove inspiration image ${index + 1}`}
+                    size="small"
+                    onClick={() => handleRemoveInspirationFile(index)}
+                    sx={{
+                      position: 'absolute',
+                      top: 6,
+                      right: 6,
+                      bgcolor: 'rgba(255,255,255,0.95)',
+                      color: '#C62828',
+                      '&:hover': {
+                        bgcolor: '#fff',
+                      },
+                    }}
+                  >
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+
+                  <Typography
+                    sx={{
+                      fontSize: 12,
+                      color: 'text.secondary',
+                      mt: 0.5,
+                    }}
+                  >
+                    Image {index + 1}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          ) : (
+            <Box
+              sx={{
+                p: 2,
+                border: '1px dashed #DDB8CB',
+                borderRadius: 2,
+                textAlign: 'center',
+                bgcolor: '#FFFBFD',
+              }}
+            >
+              <Typography sx={{ color: 'text.secondary', fontSize: 13 }}>
+                No inspiration images selected.
+              </Typography>
+            </Box>
+          )}
+
+          <Button
+            size="small"
+            onClick={() => setCustomEventStep('details')}
+            sx={{
+              mt: 1.5,
+              color: '#A63D70',
+              fontWeight: 700,
+            }}
+          >
+            Add or Change Images
+          </Button>
+        </Box>
+
+        <Alert severity="success">
+          Your event and requested services will be saved as a draft. You can
+          publish it later when you are ready to request a quotation.
+        </Alert>
+      </Box>
+    );
+  };
 
   const renderPackageReview = () => (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -2291,6 +2703,12 @@ const CustomerEventsPage = () => {
               ? bookingCustomizations[confirmedBooking._id]
               : undefined;
 
+            const isDraftExpired =
+              event.status === 'draft' &&
+              event.eventDate !== undefined &&
+              new Date(event.eventDate).setHours(23, 59, 59, 999) <
+              new Date().getTime();
+
             return (
               <Card
                 key={event._id}
@@ -2429,23 +2847,41 @@ const CustomerEventsPage = () => {
                           label={
                             isPaymentPending
                               ? 'Payment Pending'
-                              : event.status === 'confirmed'
-                                ? 'Booking confirmed'
-                                : event.status
+                              : isDraftExpired
+                                ? 'Closed'
+                                : event.status === 'confirmed'
+                                  ? 'Booking confirmed'
+                                  : event.visibility === 'public' && event.status === 'planning'
+                                    ? 'Awaiting quotation'
+                                    : event.status
                           }
-                          color={isPaymentPending ? 'warning' : 'default'}
+                          color="default"
                           sx={{
-                            textTransform: 'capitalize',
+                            textTransform: 'none',
+                            fontWeight: 700,
                             bgcolor: isPaymentPending
                               ? '#FFF3D6'
-                              : event.status === 'confirmed'
-                                ? '#E5F5E9'
-                                : '#FFF0F5',
+                              : isDraftExpired
+                                ? '#EEEEF0'
+                                : event.status === 'confirmed'
+                                  ? '#E5F5E9'
+                                  : event.visibility === 'public' && event.status === 'planning'
+                                    ? '#F3E5F5'
+                                    : event.status === 'draft'
+                                      ? '#EEEEF0'
+                                      : '#FFF0F5',
+
                             color: isPaymentPending
                               ? '#946200'
-                              : event.status === 'confirmed'
-                                ? '#247A3D'
-                                : '#A63D70',
+                              : isDraftExpired
+                                ? '#55545A'
+                                : event.status === 'confirmed'
+                                  ? '#247A3D'
+                                  : event.visibility === 'public' && event.status === 'planning'
+                                    ? '#7B2D62'
+                                    : event.status === 'draft'
+                                      ? '#55545A'
+                                      : '#A63D70',
                           }}
                         />
                       </Box>
@@ -2632,13 +3068,29 @@ const CustomerEventsPage = () => {
                               lineHeight: 1.6,
                             }}
                           >
-                            Your event details are saved and published. Our team will shortly send you a quotation for your requested decoration.
+                            <Alert
+                              severity="success"
+                              sx={{
+                                borderRadius: 1,
+                                backgroundColor: '#E8F5E9',
+                                color: '#256B35',
+                                border: '1px solid #A5D6A7',
+                                alignItems: 'flex-start',
+                                '& .MuiAlert-icon': {
+                                  color: '#2E7D32',
+                                },
+                                '& .MuiAlert-message': {
+                                  lineHeight: 1.6,
+                                },
+                              }}>
+                              Your event details are saved and published. Our team will shortly send you a quotation for your requested decoration.
+                            </Alert>
                           </Typography>
                         ) : (
                           <Alert
                             severity="warning"
                             sx={{
-                              borderRadius: 2,
+                              borderRadius: 1,
                               backgroundColor: '#FFF4CC',
                               color: '#805600',
                               border: '1px solid #F2D27A',
@@ -2652,7 +3104,9 @@ const CustomerEventsPage = () => {
                         )
                       )}
 
-                      <Divider sx={{ my: 2 }} />
+                      {!confirmedBooking && (
+                        <Divider sx={{ my: 2 }} />
+                      )}
 
                       {/* PAYMENT ACTIONS OR EVENT ACTIONS */}
                       {isPaymentPending && pendingBooking ? (
@@ -2663,17 +3117,31 @@ const CustomerEventsPage = () => {
                             gap: 1.5,
                           }}
                         >
-                          <Alert severity="warning">
+                          <Alert
+                            severity="warning"
+                            sx={{
+                              borderRadius: 1,
+                              backgroundColor: '#FFF4CC',
+                              color: '#805600',
+                              border: '1px solid #F2D27A',
+                              alignItems: 'flex-start',
+                              '& .MuiAlert-icon': {
+                                color: '#D99A00',
+                              },
+                              '& .MuiAlert-message': {
+                                lineHeight: 1.6,
+                              },
+                            }}>
                             Your event details are saved, but payment has not been
                             completed. Your booking is not confirmed yet.
                           </Alert>
-
+                          <Divider sx={{ my: 2 }} />
                           <Typography sx={{ fontSize: 14 }}>
                             <strong>Amount due:</strong>{' '}
                             {pendingBooking.currency || 'INR'}{' '}
                             {Number(pendingBooking.amount).toLocaleString('en-IN')}
                           </Typography>
-
+                          <Divider sx={{ my: 2 }} />
                           <Button
                             fullWidth
                             variant="contained"

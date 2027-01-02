@@ -1,4 +1,3 @@
-
 import mongoose, { Schema } from 'mongoose';
 
 const selectedEventServiceSchema = new Schema(
@@ -43,6 +42,48 @@ const selectedEventServiceSchema = new Schema(
       type: Number,
       required: true,
       min: 0,
+    },
+  },
+  { _id: false },
+);
+
+// Services customers request quotations for.
+const requestedQuotationServiceSchema = new Schema(
+  {
+    serviceType: {
+      type: String,
+      enum: [
+        'party-host',
+        'tattoo-artist',
+        'dj',
+        'mehendi-artist',
+        'magician',
+        'mascot',
+        'balloon-decoration',
+        'theme-character',
+      ],
+      required: true,
+    },
+
+    quantity: {
+      type: Number,
+      min: 1,
+    },
+
+    crowdCount: {
+      type: Number,
+      min: 1,
+    },
+
+    speakerCount: {
+      type: Number,
+      min: 1,
+    },
+
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
     },
   },
   { _id: false },
@@ -163,8 +204,15 @@ const eventSchema = new Schema(
       maxlength: 2000,
     },
 
+    // Services already selected and booked.
     selectedServices: {
       type: [selectedEventServiceSchema],
+      default: [],
+    },
+
+    // Additional services requested by the customer for quotation.
+    requestedServices: {
+      type: [requestedQuotationServiceSchema],
       default: [],
     },
 
@@ -188,7 +236,13 @@ const eventSchema = new Schema(
 
     status: {
       type: String,
-      enum: ['draft', 'planning', 'confirmed', 'completed', 'cancelled'],
+      enum: [
+        'draft',
+        'planning',
+        'confirmed',
+        'completed',
+        'cancelled',
+      ],
       default: 'draft',
     },
   },

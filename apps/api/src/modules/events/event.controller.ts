@@ -1,4 +1,3 @@
-
 import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 
@@ -30,6 +29,7 @@ const getEventId = (req: Request): string => {
   return eventId;
 };
 
+// Normalize multipart and JSON request bodies.
 const normalizeEventBody = (body: unknown): Record<string, unknown> => {
   if (
     typeof body !== 'object' ||
@@ -39,8 +39,11 @@ const normalizeEventBody = (body: unknown): Record<string, unknown> => {
     return {};
   }
 
-  const normalized = { ...body as Record<string, unknown> };
+  const normalized = {
+    ...(body as Record<string, unknown>),
+  };
 
+  // Convert numeric fields received through multipart FormData.
   for (const field of ['age', 'guestCount', 'budget'] as const) {
     const value = normalized[field];
 
@@ -51,7 +54,10 @@ const normalizeEventBody = (body: unknown): Record<string, unknown> => {
         const numberValue = Number(value);
 
         if (!Number.isFinite(numberValue)) {
-          throw new AppError(`${field} must be a valid number.`, 400);
+          throw new AppError(
+            `${field} must be a valid number.`,
+            400,
+          );
         }
 
         normalized[field] = numberValue;
@@ -59,6 +65,7 @@ const normalizeEventBody = (body: unknown): Record<string, unknown> => {
     }
   }
 
+  // Parse selected service IDs when provided as JSON strings.
   if (typeof normalized.selectedServiceIds === 'string') {
     try {
       normalized.selectedServiceIds = JSON.parse(
@@ -70,6 +77,31 @@ const normalizeEventBody = (body: unknown): Record<string, unknown> => {
         400,
       );
     }
+  }
+
+  // Parse requested quotation services from multipart FormData.
+  if (typeof normalized.requestedServices === 'string') {
+    try {
+      normalized.requestedServices = JSON.parse(
+        normalized.requestedServices,
+      );
+    } catch {
+      throw new AppError(
+        'Requested services must contain valid JSON.',
+        400,
+      );
+    }
+  }
+
+  // Ensure requestedServices is an array.
+  if (
+    normalized.requestedServices !== undefined &&
+    !Array.isArray(normalized.requestedServices)
+  ) {
+    throw new AppError(
+      'Requested services must be an array.',
+      400,
+    );
   }
 
   return normalized;
@@ -85,7 +117,10 @@ const cleanupInspirationImages = async (
           resource_type: 'image',
         });
       } catch (error) {
-        console.error('Inspiration image cleanup failed:', error);
+        console.error(
+          'Inspiration image cleanup failed:',
+          error,
+        );
       }
     }),
   );

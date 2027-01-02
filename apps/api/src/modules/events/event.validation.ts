@@ -1,4 +1,3 @@
-
 import { z } from 'zod';
 
 export const eventOccasions = [
@@ -68,6 +67,57 @@ const removeInspirationImageIdsSchema = z.preprocess(
   'Duplicate inspiration image IDs are not allowed',
 );
 
+const requestedQuotationServiceSchema = z.object({
+  serviceType: z.enum([
+    'party-host',
+    'tattoo-artist',
+    'dj',
+    'mehendi-artist',
+    'magician',
+    'mascot',
+    'balloon-decoration',
+    'theme-character',
+  ]),
+
+  quantity: optionalNumber(
+    z.number().int().min(1),
+  ),
+
+  crowdCount: optionalNumber(
+    z.number().int().min(1),
+  ),
+
+  speakerCount: optionalNumber(
+    z.number().int().min(1),
+  ),
+
+  notes: z.string().trim().max(1000).optional(),
+});
+
+const requestedServicesSchema = z.preprocess(
+  (value) => {
+    if (typeof value === 'string') {
+      try {
+        return JSON.parse(value);
+      } catch {
+        return value;
+      }
+    }
+
+    return value;
+  },
+  z.array(requestedQuotationServiceSchema).default([]),
+).refine(
+  (services) => {
+    const serviceTypes = services.map(
+      (service) => service.serviceType,
+    );
+
+    return new Set(serviceTypes).size === serviceTypes.length;
+  },
+  'Duplicate requested services are not allowed',
+);
+
 export const createEventSchema = z.object({
   occasion: z.enum(eventOccasions).optional(),
 
@@ -115,6 +165,8 @@ export const createEventSchema = z.object({
   additionalRequirements: z.string().trim().max(2000).optional(),
 
   selectedServiceIds: selectedServiceIdsSchema,
+
+  requestedServices: requestedServicesSchema,
 
   status: z.enum(['draft', 'planning']).optional(),
 
